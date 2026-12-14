@@ -25,9 +25,16 @@ local PlayerServerClass
 ---- client variables ----
 local LocalPlayer, PlayerGui, uiController, Main
 
-local GuiSystem: Types.System = {
-	Remotes = {},
-	whiteList = {},
+local GuiSystem = {
+	localOnlyMethods = {},
+	RemoteMethods = {
+		ClientToServer = {},
+		ServerToClient = {
+			"SetNotification",
+		},
+	},
+	players = {},
+	tasks = {},
 	IsLoaded = false,
 }
 GuiSystem.__index = GuiSystem

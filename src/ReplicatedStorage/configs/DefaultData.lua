@@ -119,6 +119,7 @@ local DefaultData = {
 	},
 	---- game pass ----
 	gamePasses = {},
+	processedReceipts = {},
 }
 
 table.freeze(DefaultData)

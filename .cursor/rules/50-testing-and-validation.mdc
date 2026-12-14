@@ -7,29 +7,21 @@ alwaysApply: false
 
 # Testing And Validation
 
+Canonical authority: `AGENTS.md` (Validation Tiers, Risk And Acceptance, Evidence Anchoring), `docs/workflows/VERIFY.md` (Probes), and `docs/FRAMEWORK.md` §8.8 / §8.10 / §8.13; this file is a compressed subset.
+
 ## Primary validation
 
-- Test behavior in Roblox Studio first.
-- When a feature crosses the server-client boundary, validate both sides.
-- When possible, use multi-client or Team Test for features involving replication, combat, UI sync, matchmaking, or persistence.
-- When MCP or automation tools cannot reliably exercise a behavior or logic path, do not force a weak automated pass. Record source review plus any feasible single-client sanity checks, then leave final manual verification to the user and write back their result when provided.
+- Default to cheap checks (source review, format/lint/static tools from `docs/BOOTSTRAP.md`, deterministic checks, `git diff --check`), adding agent-controlled Studio/MCP rounds only for named runtime risks (`AGENTS.md` Validation Tiers).
+- When `tools/luneTests/` exists and Lune is installed, run `lune run tools/luneTests/run.luau` for deterministic Luau regressions (`docs/FRAMEWORK.md` §8.13 rule 44).
+- Run deterministic transition matrices (`RunTransitionMatrix`) through explicit validation surfaces, never from production `Init` (`docs/FRAMEWORK.md` §8.10 rule 41).
+- Multi-client, performance, and manual checks are exceptional (15-minute / 1-round owner cap, pre-flight justification, interpretable metrics only); task-specific `TestSystem` probes require owner approval, isolated state, metadata logging, and teardown after every round (`AGENTS.md` Validation Tiers; `docs/workflows/VERIFY.md` Probes).
+- If local static/lint tools are unavailable, ask the owner to run them in their IDE rather than hunting for installs; a game run proves parse/runtime behavior, not static diagnostics (`AGENTS.md` Validation Tiers).
+- Anchor acceptance to committed source (`Base Commit`, `Actual Changed Files` matching `git status`, non-blocking `commit_pending` when only the owner's commit remains, and `Owner-Deferred` semantics in `AGENTS.md` Evidence Anchoring / Risk And Acceptance).
 
 ## What to verify
 
-- Initialization: the feature starts correctly from the existing framework entry points.
-- Runtime behavior: the happy path works in normal play.
-- Edge cases: invalid targets, missing state, teardown, player leaving, repeated calls, and cooldown or timer boundaries.
-- Cleanup: connections, scheduled work, cached state, and temporary instances do not linger after the feature ends.
-- Persistence: saved fields load, update, and reconcile correctly when persistence is involved.
-
-## Framework-specific validation
-
-- If a change touches `SystemMgr`, verify registration, startup order, and bridge behavior.
-- If a change touches shared config or preset data, verify runtime consumers and UI still agree on the same values.
-- If a change adds periodic work, verify the task has a clear owner and cancellation or shutdown path.
-
-## Pre-finish checks
-
-- Remove or disable noisy debug-only logging before considering work complete.
-- Prefer surfacing broken required config in testing rather than hiding it with defensive runtime guards.
-- Check for obvious performance regressions when adding per-frame, per-player, or per-instance work.
+- Initialization and lifecycle: registration, startup order, and bridge behavior when touching `SystemMgr` or system entry points.
+- Runtime and edge cases: happy path plus invalid targets, missing state, teardown, player leaving, repeated calls, and cooldown/timer cancellation.
+- Cleanup: connections, scheduled tasks, cached state (`PlayerRemoving` / TTL), temporary instances, and temporary debug `print` statements (`docs/FRAMEWORK.md` §8.5 rule 19 / §8.8 rule 32).
+- Persistence: saved fields load, update, and reconcile via a real Studio DataStore round trip on the Studio owner's account, never a mock store (`AGENTS.md` Validation Tiers).
+- Configs and Presets: runtime consumers and UI agree on shared config values; Preset `Validate` stays structural/reference-based, and malformed optional entries warn and skip without breaking unrelated content (`docs/FRAMEWORK.md` §8.10 rule 41).

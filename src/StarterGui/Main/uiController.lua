@@ -42,6 +42,17 @@ local closeInputContext
 local previousSelectedObject
 local growthFrameSelectionConnection
 local notificationChannels = {}
+local viewRegistry = {}
+local viewLeafIndex = {}
+local windowStack = {}
+local windowDefaultSelections = {}
+local windowStateCallbacks = {}
+local lastReportedHasOpenWindow = nil
+local lastReportedOpenWindowId = nil
+local audioAdapter = nil
+local backpackAdapter = nil
+local currentScene = nil
+local frameCacheId = nil
 local GrowthFrameNames = {
 	Shop = true,
 	Boosts = true,
@@ -100,10 +111,264 @@ local function playUiSound(groupName, soundName)
 		return
 	end
 
+	if audioAdapter and type(audioAdapter.Play) == "function" then
+		audioAdapter:Play(soundName, groupName)
+		return
+	end
+
 	getSystemMgr().systems.MusicSystem:PlayLocalSfx({
 		musicGroup = groupName,
 		musicName = soundName,
 	})
+end
+
+local function syncBackpackForWindows()
+	if backpackAdapter and type(backpackAdapter.SetEnabled) == "function" then
+		backpackAdapter:SetEnabled(frameCache == nil)
+	end
+end
+
+local function notifyWindowStateChanged()
+	local hasOpen = frameCache ~= nil and frameCache.Visible
+	local openId = if hasOpen then (frameCacheId or frameCache.Name) else nil
+	if hasOpen == lastReportedHasOpenWindow and openId == lastReportedOpenWindowId then
+		return
+	end
+	lastReportedHasOpenWindow = hasOpen
+	lastReportedOpenWindowId = openId
+	for _, callback in table.clone(windowStateCallbacks) do
+		local ok, err = pcall(callback, hasOpen, openId)
+		if not ok then
+			warn(`[uiController] Window state callback failed: {tostring(err)}`)
+		end
+	end
+end
+
+local function removeViewIndex(id, root)
+	local leafName = root and root.Name
+	local aliases = leafName and viewLeafIndex[leafName]
+	if not aliases then
+		return
+	end
+	for index = #aliases, 1, -1 do
+		if aliases[index] == id then
+			table.remove(aliases, index)
+		end
+	end
+	if #aliases == 0 then
+		viewLeafIndex[leafName] = nil
+	end
+end
+
+local function normalizeScenes(scenes)
+	if type(scenes) == "string" then
+		return { [scenes] = true }
+	end
+	if type(scenes) ~= "table" then
+		return nil
+	end
+	local normalized = {}
+	for key, value in pairs(scenes) do
+		if type(key) == "number" then
+			normalized[value] = true
+		elseif value then
+			normalized[key] = true
+		end
+	end
+	return normalized
+end
+
+local function resolveView(id, expectedKind)
+	if type(id) ~= "string" or id == "" then
+		return nil, nil
+	end
+
+	local registeredId = id
+	local registered = viewRegistry[registeredId]
+	if not registered and not string.find(id, "%.", 1, true) then
+		local aliases = viewLeafIndex[id]
+		local matchingId
+		if aliases then
+			for _, aliasId in aliases do
+				local candidate = viewRegistry[aliasId]
+				if candidate and (not expectedKind or candidate.kind == expectedKind) then
+					if matchingId then
+						warn(`Ambiguous UI view id {id}; use a path id instead`)
+						return nil, nil
+					end
+					matchingId = aliasId
+				end
+			end
+		end
+		registeredId = matchingId
+		registered = matchingId and viewRegistry[matchingId]
+	end
+
+	if not registered then
+		return nil, nil
+	end
+	if expectedKind and registered.kind ~= expectedKind then
+		return nil, nil
+	end
+	if registered.root and registered.root.Parent then
+		return registered.root, registeredId
+	end
+
+	viewRegistry[registeredId] = nil
+	removeViewIndex(registeredId, registered.root)
+	return nil, nil
+end
+
+function controller.SetAudioAdapter(adapter)
+	audioAdapter = adapter
+end
+
+function controller.SetBackpackAdapter(adapter)
+	backpackAdapter = adapter
+	syncBackpackForWindows()
+end
+
+function controller.RegisterView(id, root, policy)
+	if type(id) ~= "string" or id == "" or not (root and root:IsA("GuiObject")) then
+		return nil
+	end
+	policy = policy or {}
+	local kind = policy.kind or root:GetAttribute("UIKind") or "Window"
+	local previous = viewRegistry[id]
+	if previous and previous.root ~= root then
+		warn(`UI view id {id} is already registered; use a unique path id`)
+		return nil
+	end
+	if previous then
+		removeViewIndex(id, previous.root)
+	end
+	local entry = {
+		root = root,
+		kind = kind,
+		scenes = normalizeScenes(policy.scenes or root:GetAttribute("UIScenes")),
+		exclusive = policy.exclusive ~= false,
+		visibleWhen = policy.visibleWhen,
+	}
+	viewRegistry[id] = entry
+	root:SetAttribute("UIKind", kind)
+	root:SetAttribute("UIId", id)
+	local aliases = viewLeafIndex[root.Name]
+	if not aliases then
+		aliases = {}
+		viewLeafIndex[root.Name] = aliases
+	end
+	table.insert(aliases, id)
+	return entry
+end
+
+function controller.UnregisterView(id)
+	local entry = viewRegistry[id]
+	local resolvedId = id
+	if not entry then
+		local _, aliasId = resolveView(id)
+		resolvedId = aliasId
+		entry = aliasId and viewRegistry[aliasId]
+	end
+	if not entry then
+		return false
+	end
+	if frameCacheId == resolvedId then
+		controller.CloseWindow(resolvedId, false)
+	end
+	viewRegistry[resolvedId] = nil
+	removeViewIndex(resolvedId, entry.root)
+	return true
+end
+
+function controller.HasOpenWindow(): boolean
+	return frameCache ~= nil and frameCache.Visible
+end
+
+function controller.GetOpenWindowId(): string?
+	if frameCache and frameCache.Visible then
+		return frameCacheId or frameCache.Name
+	end
+	return nil
+end
+
+function controller.OnWindowStateChanged(callback: (boolean, string?) -> ()): () -> ()
+	if typeof(callback) ~= "function" then
+		return function() end
+	end
+	table.insert(windowStateCallbacks, callback)
+	return function()
+		local idx = table.find(windowStateCallbacks, callback)
+		if idx then
+			table.remove(windowStateCallbacks, idx)
+		end
+	end
+end
+
+function controller.SetWindowDefaultSelection(id: string, target: GuiObject?)
+	local frame = resolveView(id, "Window") or Frames:FindFirstChild(id)
+	if not frame then
+		return false
+	end
+	windowDefaultSelections[frame] = target
+	return true
+end
+
+function controller.SetScene(sceneKey)
+	currentScene = sceneKey
+	for id, entry in pairs(viewRegistry) do
+		if not entry.root or not entry.root.Parent then
+			viewRegistry[id] = nil
+			removeViewIndex(id, entry.root)
+			continue
+		end
+		if entry.kind == "Scene" then
+			entry.root.Visible = (entry.scenes == nil or entry.scenes[sceneKey] == true)
+				and (entry.visibleWhen == nil or entry.visibleWhen())
+		elseif entry.kind == "Window" then
+			entry.root.Visible = false
+		elseif entry.kind == "Overlay" and entry.scenes then
+			entry.root.Visible = entry.scenes[sceneKey] == true
+		end
+	end
+	table.clear(windowStack)
+	if frameCache then
+		controller.CloseFrame(frameCache.Name)
+	else
+		syncBackpackForWindows()
+		notifyWindowStateChanged()
+	end
+end
+
+function controller.SetPersistentVisible(id, visible)
+	local root = resolveView(id, "Persistent")
+	if root then
+		root.Visible = visible == true
+	end
+end
+
+function controller.PushOverlay(id)
+	local overlay = resolveView(id, "Overlay")
+	if not overlay then
+		warn(`There is no overlay {id}`)
+		return nil
+	end
+	overlay.Visible = true
+	return overlay
+end
+
+function controller.PopOverlay(id)
+	local overlay = id and resolveView(id, "Overlay")
+	if not overlay then
+		return false
+	end
+	overlay.Visible = false
+	return true
+end
+
+for _, child in Frames:GetChildren() do
+	if child:IsA("GuiObject") and child.Name ~= "Mask" and child.Name ~= "noUse" then
+		controller.RegisterView(`Windows.{child.Name}`, child, { kind = "Window" })
+	end
 end
 
 local function refreshNotificationLifetime(entry, duration)
@@ -343,8 +608,13 @@ local function bindCloseInputAction()
 	return true
 end
 
-function controller.OpenFrame(name)
-	local frame: Frame = Frames:FindFirstChild(name)
+function controller.OpenFrame(name, noJump)
+	local frame, resolvedId = resolveView(name, "Window")
+	if not frame then
+		local leafName = if type(name) == "string" then string.gsub(name, "^Windows%.", "") else name
+		frame = Frames:FindFirstChild(leafName)
+		resolvedId = if frame then `Windows.{frame.Name}` else nil
+	end
 	if not frame then
 		warn(`There is no frame {name}`)
 		return
@@ -353,14 +623,23 @@ function controller.OpenFrame(name)
 	local previousFrame = frameCache
 	if frameCache then
 		if frameCache == frame then
-			return
+			return frame
 		end
 		frameCache.Visible = false
 	end
 	if not previousFrame then
 		previousSelectedObject = GuiService.SelectedObject
 	end
+	for index = #windowStack, 1, -1 do
+		if windowStack[index] == resolvedId then
+			table.remove(windowStack, index)
+		end
+	end
+	if resolvedId then
+		table.insert(windowStack, resolvedId)
+	end
 	frameCache = frame
+	frameCacheId = resolvedId
 	-- Mobile growth panel redistribution is temporarily disabled while mobile layout is being reworked.
 	-- applyResponsiveGrowthFrameLayout(frame)
 	-- bindResponsiveGrowthFrameLayout()
@@ -368,7 +647,9 @@ function controller.OpenFrame(name)
 	MaskFrame.BackgroundTransparency = 0.48
 	MaskFrame.Visible = true
 	frame.Visible = true
-	controller.SetUnitJump(frame)
+	if not noJump then
+		controller.SetUnitJump(frame)
+	end
 
 	if not bindCloseInputAction() then
 		CAS:BindActionAtPriority("GAMEPAD_CLOSE_FRAME", function(_, state, input)
@@ -392,20 +673,47 @@ function controller.OpenFrame(name)
 			end
 		end)
 	end
+	syncBackpackForWindows()
+	notifyWindowStateChanged()
 	return frame
 end
 
-function controller.CloseFrame(name)
-	local frame
+function controller.CloseFrame(name, restorePrevious)
+	local frame, resolvedId
 	if name then
-		frame = Frames:FindFirstChild(name)
+		frame, resolvedId = resolveView(name, "Window")
+		if not frame then
+			local leafName = if type(name) == "string" then string.gsub(name, "^Windows%.", "") else name
+			frame = Frames:FindFirstChild(leafName)
+			resolvedId = if frame then `Windows.{frame.Name}` else nil
+		end
 	end
 	if frame then
 		frame.Visible = false
-		frameCache = nil
+		if frameCache == frame then
+			frameCache = nil
+			frameCacheId = nil
+		end
 	elseif frameCache then
+		resolvedId = frameCacheId
 		frameCache.Visible = false
 		frameCache = nil
+		frameCacheId = nil
+	end
+	if resolvedId then
+		for index = #windowStack, 1, -1 do
+			if windowStack[index] == resolvedId then
+				table.remove(windowStack, index)
+			end
+		end
+	end
+
+	if restorePrevious and frameCache == nil and #windowStack > 0 then
+		local previousId = windowStack[#windowStack]
+		if previousId then
+			controller.OpenFrame(previousId, true)
+			return true
+		end
 	end
 
 	for _, unit in hideUnitWhenPush do
@@ -432,6 +740,17 @@ function controller.CloseFrame(name)
 		closeInputContext.Enabled = false
 	end
 	CAS:UnbindAction("GROWTH_PANEL_SWITCH_TAB")
+	syncBackpackForWindows()
+	notifyWindowStateChanged()
+	return true
+end
+
+function controller.OpenWindow(id, noJump)
+	return controller.OpenFrame(id, noJump)
+end
+
+function controller.CloseWindow(id, restorePrevious)
+	return controller.CloseFrame(id, restorePrevious)
 end
 
 function controller.IsGrowthFrameOpen()
@@ -814,6 +1133,11 @@ function controller.SetButtonHoverAndClick(btn, fun, playSound)
 
 	connections[btn] = conns
 	return conns
+end
+
+function controller.BindButton(btn, fun, options)
+	local playSound = if type(options) == "table" then options.playSound else options
+	return controller.SetButtonHoverAndClick(btn, fun, playSound)
 end
 
 function controller.GetButtonRecall(btn)

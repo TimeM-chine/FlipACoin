@@ -10,6 +10,7 @@ local Onboarding = require(script.Modules.Onboarding)
 local Presets = require(script.Presets)
 local RebirthPresets = require(Replicated.Systems.RebirthSystem.Presets)
 local Types = require(Replicated.configs.Types)
+local Util = require(Replicated.modules.Util)
 
 ---- common variables ----
 local IsServer = RunService:IsServer()
@@ -23,11 +24,29 @@ local PlayerServerClass
 local CoinFlipUi = { pendingCalls = {} }
 setmetatable(CoinFlipUi, Types.mt)
 
-local CoinFlipSystem: Types.System = {
-	whiteList = {
+local CoinFlipSystem = {
+	localOnlyMethods = {
 		"HandleGuideSit",
+		"HandleGuideRebirth",
+		"HandleGuideCoinPurchased",
+		"HandleGuideCoinEquipped",
 		"RequestFakeFlip",
 		"SyncPlayerState",
+	},
+	RemoteMethods = {
+		ClientToServer = {
+			"RequestFlip",
+			"ReportInputAction",
+			"BuyUpgrade",
+			"ReportGuideAction",
+		},
+		ServerToClient = {
+			"SyncRunState",
+			"FlipResolved",
+			"SeatStateChanged",
+			"ObservedFlip",
+			"UpdateOnboarding",
+		},
 	},
 	players = {},
 	tasks = {},
@@ -607,7 +626,7 @@ end
 
 function CoinFlipSystem:PlayerAdded(sender, player, args)
 	if IsServer then
-		if sender ~= SENDER then
+		if sender ~= SENDER or not Util.IsPlayerActive(player) then
 			return
 		end
 
@@ -615,29 +634,51 @@ function CoinFlipSystem:PlayerAdded(sender, player, args)
 		local state = buildClientState(player)
 		if state then
 			stampClientState(self, player, state)
+			self.Client:SyncRunState(player, state)
 		end
-		self.Client:PlayerAdded(player, {
-			state = state,
-		})
 		for _, delaySeconds in ipairs({ 0.5, 1.5, 3 }) do
 			task.delay(delaySeconds, function()
-				if player:IsDescendantOf(Players) then
+				if Util.IsPlayerActive(player) then
 					syncPlayerState(self, player)
 				end
 			end)
 		end
 	else
-		local pendingCalls = CoinFlipUi.pendingCalls
-
-		CoinFlipUi = require(script.ui)
-		CoinFlipUi.Init()
-
-		for _, call in ipairs(pendingCalls) do
-			CoinFlipUi[call.functionName](table.unpack(call.args))
+		local uiLoaded = false
+		local uiLoading = false
+		local characterAdded
+		local function initUi()
+			if uiLoaded or uiLoading then
+				return
+			end
+			uiLoading = true
+			local pendingCalls = CoinFlipUi.pendingCalls
+			local ok, err = pcall(function()
+				local loadedUi = require(script.ui)
+				loadedUi.Init()
+				local callIndex = 1
+				while callIndex <= #pendingCalls do
+					local call = pendingCalls[callIndex]
+					loadedUi[call.functionName](table.unpack(call.args))
+					callIndex += 1
+				end
+				CoinFlipUi = loadedUi
+			end)
+			uiLoading = false
+			if not ok then
+				warn(`[CoinFlipSystem] Client UI failed to load: {tostring(err)}`)
+				return
+			end
+			uiLoaded = true
+			if characterAdded then
+				characterAdded:Disconnect()
+				characterAdded = nil
+			end
 		end
 
-		if args and args.state then
-			CoinFlipUi.SyncRunState(args.state)
+		characterAdded = player.CharacterAdded:Connect(initUi)
+		if player.Character then
+			initUi()
 		end
 	end
 end
@@ -673,10 +714,11 @@ function CoinFlipSystem:RequestFlip(sender, player, args)
 	end
 
 	GetSystemMgr()
-	player = player or sender
-	if sender ~= SENDER and sender ~= player then
+	local requestingPlayer = Util.ResolveRequestingPlayer(sender, player)
+	if not requestingPlayer or not Util.IsPlayerActive(requestingPlayer) then
 		return
 	end
+	player = requestingPlayer
 	local seatSystem = SystemMgr.systems.TableSeatSystem
 	if not seatSystem:IsPlayerSeated(player) then
 		return
@@ -789,10 +831,11 @@ function CoinFlipSystem:ReportInputAction(sender, player, args)
 	end
 
 	GetSystemMgr()
-	player = player or sender
-	if sender ~= player or not player:IsDescendantOf(Players) or typeof(args) ~= "table" then
+	local requestingPlayer = Util.ResolveRequestingPlayer(sender, player)
+	if not requestingPlayer or not Util.IsPlayerActive(requestingPlayer) or typeof(args) ~= "table" then
 		return
 	end
+	player = requestingPlayer
 	if args.action ~= "ToggleAutoFlip" then
 		return
 	end
@@ -865,10 +908,11 @@ function CoinFlipSystem:BuyUpgrade(sender, player, args)
 	end
 
 	GetSystemMgr()
-	player = player or sender
-	if sender ~= SENDER and sender ~= player then
+	local requestingPlayer = Util.ResolveRequestingPlayer(sender, player)
+	if not requestingPlayer or not Util.IsPlayerActive(requestingPlayer) then
 		return
 	end
+	player = requestingPlayer
 
 	local seatSystem = SystemMgr.systems.TableSeatSystem
 	if not seatSystem:IsPlayerSeated(player) then
@@ -965,10 +1009,11 @@ function CoinFlipSystem:ReportGuideAction(sender, player, args)
 	end
 
 	GetSystemMgr()
-	player = player or sender
-	if sender ~= player then
+	local requestingPlayer = Util.ResolveRequestingPlayer(sender, player)
+	if not requestingPlayer or not Util.IsPlayerActive(requestingPlayer) then
 		return
 	end
+	player = requestingPlayer
 	if typeof(args) ~= "table" or typeof(args.action) ~= "string" then
 		return
 	end

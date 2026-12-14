@@ -31,7 +31,7 @@ local LocalPlayer, ClientData
 local BackpackUi = { pendingCalls = {} }
 setmetatable(BackpackUi, Types.mt)
 
-local BackpackSystem: Types.System = {
+local BackpackSystem = {
 	whiteList = {},
 	players = {},
 	tasks = {},

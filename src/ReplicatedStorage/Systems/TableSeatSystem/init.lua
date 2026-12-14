@@ -38,8 +38,14 @@ local PlayerServerClass
 local TableSeatUi = { pendingCalls = {} }
 setmetatable(TableSeatUi, Types.mt)
 
-local TableSeatSystem: Types.System = {
-	whiteList = {
+local TableSeatSystem = {
+	localOnlyMethods = {
+		"_EnsureSeatCatalog",
+		"_FindOpenSeatKey",
+		"_TryAssignWaitingPlayers",
+		"_QueueAutoSeat",
+		"_BuildSeatDisplayEntry",
+		"_BuildSeatDisplaySnapshot",
 		"GetPlayerSeatId",
 		"GetPlayerSeatAssignment",
 		"GetFakeActorSeatAssignment",
@@ -50,9 +56,19 @@ local TableSeatSystem: Types.System = {
 		"GetClientSeatState",
 		"GetAudiencePlayers",
 		"GetSeatTargetCFrame",
+		"RefreshAudienceState",
 		"AssignFakeActor",
 		"ClearFakeActor",
 		"ReleaseOneFakeSeat",
+	},
+	RemoteMethods = {
+		ClientToServer = {
+			"RequestSit",
+			"RequestStand",
+		},
+		ServerToClient = {
+			"SeatStateChanged",
+		},
 	},
 	players = {},
 	tasks = {},
@@ -1242,7 +1258,7 @@ end
 
 function TableSeatSystem:PlayerAdded(sender, player, args)
 	if IsServer then
-		if sender ~= SENDER then
+		if sender ~= SENDER or not Util.IsPlayerActive(player) then
 			return
 		end
 
@@ -1250,26 +1266,52 @@ function TableSeatSystem:PlayerAdded(sender, player, args)
 		self:_QueueAutoSeat(player)
 
 		local seatState = buildSeatState(self, player)
-		self.Client:PlayerAdded(player, {
-			seatState = seatState,
-		})
+		self.Client:SeatStateChanged(player, seatState)
 		syncCoinFlipSeatState(self, player, seatState)
 	else
-		local pendingCalls = TableSeatUi.pendingCalls
-
-		TableSeatUi = require(script.ui)
-		TableSeatUi.Init()
-
-		for _, call in ipairs(pendingCalls) do
-			TableSeatUi[call.functionName](table.unpack(call.args))
-		end
-
-		self._localSeatState = args and args.seatState or {
+		self._localSeatState = self._localSeatState or {
 			occupiedSeats = {},
 			tablePlayerUserIds = {},
 			isSpectating = true,
 		}
 		refreshLocalPromptVisibility(self)
+
+		local uiLoaded = false
+		local uiLoading = false
+		local characterAdded
+		local function initUi()
+			if uiLoaded or uiLoading then
+				return
+			end
+			uiLoading = true
+			local pendingCalls = TableSeatUi.pendingCalls
+			local ok, err = pcall(function()
+				local loadedUi = require(script.ui)
+				loadedUi.Init()
+				local callIndex = 1
+				while callIndex <= #pendingCalls do
+					local call = pendingCalls[callIndex]
+					loadedUi[call.functionName](table.unpack(call.args))
+					callIndex += 1
+				end
+				TableSeatUi = loadedUi
+			end)
+			uiLoading = false
+			if not ok then
+				warn(`[TableSeatSystem] Client UI failed to load: {tostring(err)}`)
+				return
+			end
+			uiLoaded = true
+			if characterAdded then
+				characterAdded:Disconnect()
+				characterAdded = nil
+			end
+		end
+
+		characterAdded = player.CharacterAdded:Connect(initUi)
+		if player.Character then
+			initUi()
+		end
 	end
 end
 
@@ -1300,10 +1342,11 @@ function TableSeatSystem:RequestSit(sender, player, args)
 		return false
 	end
 
-	player = player or sender
-	if sender ~= SENDER and sender ~= player then
+	local requestingPlayer = Util.ResolveRequestingPlayer(sender, player)
+	if not requestingPlayer or not Util.IsPlayerActive(requestingPlayer) then
 		return false
 	end
+	player = requestingPlayer
 
 	self:_EnsureSeatCatalog()
 	local seatId = args and args.seatId
@@ -1391,14 +1434,13 @@ function TableSeatSystem:RequestStand(sender, player, args)
 		return false
 	end
 
-	player = player or sender
-	if sender ~= SENDER and sender ~= player then
+	local requestingPlayer = Util.ResolveRequestingPlayer(sender, player)
+	if not requestingPlayer or not Util.IsPlayerActive(requestingPlayer) then
 		return false
 	end
+	player = requestingPlayer
 
-	if player and player:IsDescendantOf(Players) then
-		self:_QueueAutoSeat(player)
-	end
+	self:_QueueAutoSeat(player)
 
 	return false
 end

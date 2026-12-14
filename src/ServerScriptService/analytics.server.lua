@@ -1,24 +1,26 @@
 -- ---- services ----
 -- local Replicated = game:GetService("ReplicatedStorage")
+-- local RunService = game:GetService("RunService")
+-- local ServerStorage = game:GetService("ServerStorage")
 
 -- ---- requires ----
--- local GAModule = require(Replicated.modules.GAModule)
 -- local GameConfig = require(Replicated.configs.GameConfig)
+-- local GameAnalytics = require(ServerStorage.modules.GameAnalyticsBridge)
 
--- ---- classes ----
+-- ---- server variables ----
+-- Fill in Flip A Coin's own GameAnalytics keys before enabling in production.
+-- local GAME_ANALYTICS_GAME_KEY = "<FLIPACOIN_GAME_KEY>"
+-- local GAME_ANALYTICS_SECRET_KEY = "<FLIPACOIN_SECRET_KEY>"
 
--- ---- events ----
--- local myDesignEvent = Replicated.modules.GAModule.myDesignEvent
-
--- ---- enums ----
-
--- GAModule:configureBuild(GameConfig.version)
-
--- GAModule:setEnabledDebugLog(false)
--- GAModule:setEnabledInfoLog(false)
-
--- GAModule:initServer("fb39761579712621c22791879c1d0dc8", "2f7c6b9f0aac440631ae2add01399e98d82ef72d") -- test game
-
--- myDesignEvent.OnServerEvent:Connect(function(player, param)
--- 	GAModule:addDesignEvent(player.UserId, param)
--- end)
+-- if not RunService:IsStudio() then
+-- 	GameAnalytics:initialize({
+-- 		gameKey = GAME_ANALYTICS_GAME_KEY,
+-- 		secretKey = GAME_ANALYTICS_SECRET_KEY,
+-- 		build = GameConfig.Version,
+-- 		enableInfoLog = false,
+-- 		enableDebugLog = false,
+-- 		automaticSendBusinessEvents = false,
+-- 		reportErrors = false,
+-- 		useCustomUserId = false,
+-- 	})
+-- end

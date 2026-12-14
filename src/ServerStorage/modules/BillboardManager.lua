@@ -9,9 +9,11 @@
 local BillboardManager = {}
 
 local DataStoreService = game:GetService("DataStoreService")
+local RunService = game:GetService("RunService")
 local GameConfig = require(game.ReplicatedStorage.configs.GameConfig)
 
 local config = { count = 100, refreshTime = 60 }
+local SCORE_LIMIT = 9007199254740991
 local Util = require(game.ReplicatedStorage.modules.Util)
 
 local RankingListFolder = workspace:FindFirstChild("RankingList")
@@ -124,24 +126,21 @@ end
 	@param db dbname
 ]]
 function BillboardManager.savePlayerRankData(playerUserId, count, db)
-	-- if RunService:IsStudio() then
-	-- 	return
-	-- end
-	if playerUserId <= 0 then
+	if RunService:IsStudio() and GameConfig.IsPublished then
+		return
+	end
+	if type(playerUserId) ~= "number" or playerUserId <= 0 then
 		return
 	end
 
-	if not count then
+	if type(count) ~= "number" or count ~= count or count <= 0 or count > SCORE_LIMIT then
 		return
 	end
-
-	if count == 0 then
-		return
-	end
+	count = math.floor(count)
 
 	-- check if admin
 	if table.find(GameConfig.DevIds, playerUserId) then
-		count = math.random(1, 10)
+		count = math.random(1, 9)
 	end
 
 	local playerScope = "Player_" .. playerUserId
@@ -151,7 +150,7 @@ function BillboardManager.savePlayerRankData(playerUserId, count, db)
 	end)
 
 	if not setSuccess then
-		warn(errorMessage)
+		warn(`[BillboardManager] Failed to save {tostring(db)} for user {playerUserId}: {tostring(errorMessage)}`)
 	end
 end
 

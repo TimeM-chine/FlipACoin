@@ -29,7 +29,7 @@ local LocalPlayer, ClientData
 local QuestUi = { pendingCalls = {} }
 setmetatable(QuestUi, Types.mt)
 
-local QuestSystem: Types.System = {
+local QuestSystem = {
 	whiteList = {
 		"DoQuest",
 	},

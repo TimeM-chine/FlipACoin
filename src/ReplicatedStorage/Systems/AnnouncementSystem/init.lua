@@ -16,9 +16,18 @@ local uiController
 local AnnouncementUi = { pendingCalls = {} }
 setmetatable(AnnouncementUi, Types.mt)
 
-local AnnouncementSystem: Types.System = {
-	whiteList = {
+local AnnouncementSystem = {
+	localOnlyMethods = {
 		"HandleFlipResolved",
+		"BuildStreakMilestonePayload",
+		"BuildBestStreakPayload",
+		"BuildComboMilestonePayload",
+	},
+	RemoteMethods = {
+		ClientToServer = {},
+		ServerToClient = {
+			"PlayAnnouncement",
+		},
 	},
 	players = {},
 	tasks = {},
@@ -50,16 +59,42 @@ function AnnouncementSystem:PlayerAdded(sender, player, args)
 		if sender ~= SENDER then
 			return
 		end
-
-		self.Client:PlayerAdded(player, {})
 	else
-		local pendingCalls = AnnouncementUi.pendingCalls
+		local uiLoaded = false
+		local uiLoading = false
+		local characterAdded
+		local function initUi()
+			if uiLoaded or uiLoading then
+				return
+			end
+			uiLoading = true
+			local pendingCalls = AnnouncementUi.pendingCalls
+			local ok, err = pcall(function()
+				local loadedUi = require(script.ui)
+				loadedUi.Init()
+				local callIndex = 1
+				while callIndex <= #pendingCalls do
+					local call = pendingCalls[callIndex]
+					loadedUi[call.functionName](table.unpack(call.args))
+					callIndex += 1
+				end
+				AnnouncementUi = loadedUi
+			end)
+			uiLoading = false
+			if not ok then
+				warn(`[AnnouncementSystem] Client UI failed to load: {tostring(err)}`)
+				return
+			end
+			uiLoaded = true
+			if characterAdded then
+				characterAdded:Disconnect()
+				characterAdded = nil
+			end
+		end
 
-		AnnouncementUi = require(script.ui)
-		AnnouncementUi.Init()
-
-		for _, call in ipairs(pendingCalls) do
-			AnnouncementUi[call.functionName](table.unpack(call.args))
+		characterAdded = player.CharacterAdded:Connect(initUi)
+		if player.Character then
+			initUi()
 		end
 	end
 end

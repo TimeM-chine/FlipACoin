@@ -3,8 +3,36 @@
 local UIS = game:GetService("UserInputService")
 local BadgeService = game:GetService("BadgeService")
 local CollectionService = game:GetService("CollectionService")
+local Players = game:GetService("Players")
 
 local Util = {}
+Util.PlayerRemovingAttribute = "SystemMgrRemoving"
+
+function Util.IsPlayerActive(player: Player)
+	return player:IsDescendantOf(Players) and player:GetAttribute(Util.PlayerRemovingAttribute) ~= true
+end
+
+-- SystemMgr requires Util at load time, so the server sentinel is fetched lazily.
+local serverSender
+local function getServerSender()
+	if serverSender == nil then
+		serverSender = require(script.Parent.Parent.Systems.SystemMgr).SENDER
+	end
+	return serverSender
+end
+
+-- Resolves who a system method is acting for. Normal Client→Server bridge calls
+-- arrive as (Player, nil, payload...), server-internal calls as (SENDER, Player, ...).
+-- A client that fills the second slot is a forgery and resolves to nil.
+function Util.ResolveRequestingPlayer(sender, explicitPlayer): Player?
+	if typeof(sender) == "Instance" and sender:IsA("Player") then
+		return if explicitPlayer == nil then sender else nil
+	end
+	if sender == getServerSender() and typeof(explicitPlayer) == "Instance" and explicitPlayer:IsA("Player") then
+		return explicitPlayer
+	end
+	return nil
+end
 
 function Util.getDateTime()
 	return DateTime.now():FormatUniversalTime("YY-MM-DD HH:mm:ss", "en_us")
@@ -13,6 +41,24 @@ end
 -- get current week number on UTC
 function Util.getWeekNumberOfYear()
 	return os.date("%Y_%U", os.time(os.date("!*t")))
+end
+
+function Util.getMonthNumberOfYear()
+	return os.date("%Y_%m", os.time(os.date("!*t")))
+	-- 测试用：每 10 分钟视为一个“月”，便于验证月度重置
+	-- return tostring(math.floor(os.time() / 300))
+end
+
+function Util.getDayNumberOfYear()
+	return os.date("%Y_%m_%d", os.time(os.date("!*t")))
+end
+
+function Util.TimeUntilNextDay()
+	local Replicated = game:GetService("ReplicatedStorage")
+	local GameConfig = require(Replicated.configs.GameConfig)
+	local now = os.time()
+	local secondsIntoUtcDay = now % GameConfig.OneDay
+	return GameConfig.OneDay - secondsIntoUtcDay
 end
 
 -- get time from now to someday
@@ -130,32 +176,75 @@ function Util.FormatCountDown(seconds, showSeconds)
 	return str
 end
 
--- format number to 1.2k or 1.2m
+--formate countdown time to %D:%H:%M:%S
+function Util.FormatCountDownDHMS(seconds, showSeconds)
+	if showSeconds == nil then
+		showSeconds = true
+	end
+
+	seconds = math.max(0, math.floor(seconds))
+
+	local days = math.floor(seconds / 86400)
+	local hours = math.floor((seconds % 86400) / 3600)
+	local minutes = math.floor((seconds % 3600) / 60)
+	local sec = seconds % 60
+
+	local str = ""
+
+	if days > 0 then
+		if showSeconds then
+			str = string.format("%2dday:%02d:%02d:%02d", days, hours, minutes, sec)
+		else
+			str = string.format("%2dday:%02d:%02d", days, hours, minutes)
+		end
+	elseif hours > 0 then
+		if showSeconds then
+			str = string.format("%02d:%02d:%02d", hours, minutes, sec)
+		else
+			str = string.format("%02d:%02d", hours, minutes)
+		end
+	else
+		if showSeconds then
+			str = string.format("%02d:%02d", minutes, sec)
+		else
+			str = string.format("%02d", minutes)
+		end
+	end
+
+	return str
+end
+
+-- format number to 1.2k or 1.2m (one decimal, floored — e.g. 14999 -> 14.9k not 15.0k)
 function Util.FormatNumber(number, stripTrailingZero)
+	local function abbrev(divisor, suffix)
+		local v = math.floor(number * 10 / divisor) / 10
+		return string.format("%.1f%s", v, suffix)
+	end
+
 	if number >= 1000000000000000000000000000000000000 then
-		number = string.format("%.1fUd", number / 1000000000000000000000000000000000000)
+		number = abbrev(1000000000000000000000000000000000000, "Ud")
 	elseif number >= 1000000000000000000000000000000000 then
-		number = string.format("%.1fDc", number / 1000000000000000000000000000000000)
+		number = abbrev(1000000000000000000000000000000000, "Dc")
 	elseif number >= 1000000000000000000000000000000 then
-		number = string.format("%.1fNo", number / 1000000000000000000000000000000)
+		number = abbrev(1000000000000000000000000000000, "No")
 	elseif number >= 1000000000000000000000000000 then
-		number = string.format("%.1fOc", number / 1000000000000000000000000000)
+		number = abbrev(1000000000000000000000000000, "Oc")
 	elseif number >= 1000000000000000000000000 then
-		number = string.format("%.1fSp", number / 1000000000000000000000000)
+		number = abbrev(1000000000000000000000000, "Sp")
 	elseif number >= 1000000000000000000000 then
-		number = string.format("%.1fSx", number / 1000000000000000000000)
+		number = abbrev(1000000000000000000000, "Sx")
 	elseif number >= 1000000000000000000 then
-		number = string.format("%.1fQi", number / 1000000000000000000)
+		number = abbrev(1000000000000000000, "Qi")
 	elseif number >= 1000000000000000 then
-		number = string.format("%.1fQa", number / 1000000000000000)
+		number = abbrev(1000000000000000, "Qa")
 	elseif number >= 1000000000000 then
-		number = string.format("%.1fT", number / 1000000000000)
+		number = abbrev(1000000000000, "T")
 	elseif number >= 1000000000 then
-		number = string.format("%.1fB", number / 1000000000)
+		number = abbrev(1000000000, "B")
 	elseif number >= 1000000 then
-		number = string.format("%.1fM", number / 1000000)
+		number = abbrev(1000000, "M")
 	elseif number >= 10000 then
-		number = string.format("%.1fK", number / 1000)
+		number = abbrev(1000, "K")
 	else
 		return tostring(number)
 	end
@@ -349,7 +438,7 @@ function Util.ancestorTagged(instance)
 end
 
 function Util.GetPlayerAvatar(UserId, size)
-	size = size or 48
+	size = size or 150 -- 100x100, 150x150, 180x180, 352x352, 420x420, 48x48, 60x60
 	return `rbxthumb://type=AvatarHeadShot&id={UserId}&w={size}&h={size}`
 end
 
@@ -375,6 +464,101 @@ end
 
 function Util.GetRobuxText(text)
 	return "\u{E002} " .. text
+end
+
+local RANK_COLOR_MAP = {
+	[1] = Color3.fromRGB(176, 248, 0), -- 绿
+	[2] = Color3.fromRGB(134, 135, 241), -- 蓝
+	[3] = Color3.fromRGB(89, 64, 241), -- 蓝紫
+	[4] = Color3.fromRGB(242, 34, 55), -- 红
+	[5] = Color3.fromRGB(255, 210, 0), -- 彩（单色兜底）
+	[6] = Color3.fromRGB(46, 46, 46), -- 黑
+	[7] = Color3.fromRGB(255, 255, 255), -- 彩虹流光（单色兜底）
+}
+
+local RANK_GRADIENT_MAP = {
+	[1] = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(70, 220, 110)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(130, 255, 170)),
+	}),
+	[2] = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(30, 130, 255)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(120, 220, 255)),
+	}),
+	[3] = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(75, 120, 255)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(170, 95, 255)),
+	}),
+	[4] = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(220, 40, 40)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 130, 100)),
+	}),
+	[5] = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 70, 70)),
+		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 170, 60)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 235, 90)),
+	}),
+	[6] = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 253, 253)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(70, 70, 70)),
+	}),
+	[7] = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(238, 145, 24)),
+		ColorSequenceKeypoint.new(0.25, Color3.fromRGB(255, 0, 0)),
+		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 235, 90)),
+		ColorSequenceKeypoint.new(0.75, Color3.fromRGB(18, 69, 236)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(115, 0, 255)),
+	}),
+	[8] = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(24, 170, 238)),
+		ColorSequenceKeypoint.new(0.25, Color3.fromRGB(255, 255, 255)),
+		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(16, 166, 177)),
+		ColorSequenceKeypoint.new(0.75, Color3.fromRGB(245, 246, 248)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(0, 110, 255)),
+	}),
+	[9] = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(238, 24, 24)),
+		ColorSequenceKeypoint.new(0.15, Color3.fromRGB(255, 145, 0)),
+		ColorSequenceKeypoint.new(0.3, Color3.fromRGB(255, 235, 90)),
+		ColorSequenceKeypoint.new(0.45, Color3.fromRGB(21, 255, 0)),
+		ColorSequenceKeypoint.new(0.6, Color3.fromRGB(0, 247, 255)),
+		ColorSequenceKeypoint.new(0.75, Color3.fromRGB(4, 0, 255)),
+		ColorSequenceKeypoint.new(0.9, Color3.fromRGB(212, 0, 255)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 0, 157)),
+	}),
+}
+
+local MAX_RANK_STYLE = 9
+
+local function normalizeRank(rank)
+	rank = tonumber(rank) or 1
+	rank = math.floor(rank)
+	if rank < 1 then
+		rank = 1
+	elseif rank > MAX_RANK_STYLE then
+		rank = MAX_RANK_STYLE
+	end
+	return rank
+end
+
+function Util.GetColorFromHexColor(hexColor)
+	hexColor = hexColor:sub(2)
+
+	local r = tonumber(hexColor:sub(1, 2), 16)
+	local g = tonumber(hexColor:sub(3, 4), 16)
+	local b = tonumber(hexColor:sub(5, 6), 16)
+
+	return Color3.fromRGB(r, g, b)
+end
+
+function Util.GetColorByRank(rank)
+	rank = normalizeRank(rank)
+	return RANK_COLOR_MAP[rank] or RANK_COLOR_MAP[1]
+end
+
+function Util.GetColorSequenceByRank(rank)
+	rank = normalizeRank(rank)
+	return RANK_GRADIENT_MAP[rank] or RANK_GRADIENT_MAP[1]
 end
 
 return Util

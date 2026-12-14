@@ -28,12 +28,24 @@ local PlayerServerClass
 ---- client variables ----
 local LocalPlayer, sfxVolume
 
-local MusicSystem: Types.System = {
-	Remotes = {},
-	whiteList = {
+local MusicSystem = {
+	localOnlyMethods = {
 		"PlayLocalSfx",
 		"PlayTimedLocalSfx",
+		"SetBgmVolume",
+		"SetSfxVolume",
+		"SetWeatherSfxVolume",
 	},
+	RemoteMethods = {
+		ClientToServer = {},
+		ServerToClient = {
+			"PlayMusic",
+			"Play2dMusic",
+			"Stop2dMusic",
+		},
+	},
+	players = {},
+	tasks = {},
 	IsLoaded = false,
 }
 MusicSystem.__index = MusicSystem

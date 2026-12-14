@@ -44,7 +44,7 @@ local SlowZoomWalkEnabled = false
 local WeaponUi = { pendingCalls = {} }
 setmetatable(WeaponUi, Types.mt)
 
-local WeaponSystem: Types.System = {
+local WeaponSystem = {
 	whiteList = {},
 	players = {},
 	tasks = {},

@@ -51,7 +51,7 @@ local playerTarget = {}
 local PetUi = { pendingCalls = {} }
 setmetatable(PetUi, Types.mt)
 
-local PetSystem: Types.System = {
+local PetSystem = {
 	whiteList = {
 		"GetPlayerPetIns",
 		"GetPetBoost",

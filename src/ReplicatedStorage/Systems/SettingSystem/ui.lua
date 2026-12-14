@@ -150,8 +150,6 @@ function SettingUi.ChangeSetting(args)
 		SystemMgr.systems.MusicSystem:SetSfxVolume(value)
 	elseif settingName == "bgm" then
 		SystemMgr.systems.MusicSystem:SetBgmVolume(value)
-	elseif settingName == "showMyPets" or settingName == "showOtherPets" then
-		SystemMgr.systems.PetSystem:ChangeVisibleSetting(settingName, value)
 	elseif settingName == "weatherSfx" then
 		SystemMgr.systems.MusicSystem:SetWeatherSfxVolume(value)
 	end

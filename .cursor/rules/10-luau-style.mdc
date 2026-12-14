@@ -5,39 +5,24 @@ alwaysApply: true
 
 # Roblox Luau Style
 
+Canonical Luau rules live in `docs/FRAMEWORK.md` §8; this file is a compressed always-on subset.
+
 ## Strings
 
-- Prefer Roblox backtick interpolation.
-- Do not introduce `string.format` when interpolation is enough.
-
-```lua
-local text = `{player.Name} dealt {damage} damage`
-```
+- Prefer Roblox backtick interpolation (`` `{player.Name} dealt {damage} damage` ``) over `string.format` (`docs/FRAMEWORK.md` §8.1 rule 1).
 
 ## Code shape
 
-- Prefer direct, readable modules over unnecessary abstraction.
-- Keep lifecycle and entry methods easy to find near the top when the repository uses them.
-- Keep helper functions near the end of the file instead of scattering them above the main flow.
-- Group helpers only when that improves scanability.
-- Do not predeclare local function variables unless there is a real need; direct Luau function definitions are preferred.
-- Push pure logic into helper modules instead of growing entry files indefinitely.
-- Follow the repository's existing file layout instead of forcing a new one.
-- Only extract a helper when logic is reused, non-trivial, or noticeably clearer after extraction.
-- Do not wrap simple one-off logic in tiny helper functions when inline code is easier to read.
-- Prefer explicit, readable control flow over compact or clever patterns.
+- Implement the smallest task-scoped solution that meets frozen acceptance criteria and real security, persistence, reward, lifecycle, or runtime-failure needs; avoid speculative abstractions, frameworks, migrations, ledgers, or one-off tiny wrappers (`docs/FRAMEWORK.md` §8.4 rules 11–12 / §8.11 rule 42).
+- Keep entry and lifecycle methods near the top (`docs/FRAMEWORK.md` §4.2 / §8.3 rule 7), and move complex feature logic into `Modules/` or `Presets.lua` instead of growing `init.lua` (`docs/FRAMEWORK.md` §4.1).
+- Place helper functions near the end of the file, except plain `local function` helpers must precede their first lexical use (`docs/FRAMEWORK.md` §8.3 rules 9–10); do not predeclare local function variables without real need, and extract helpers only for reuse, non-trivial logic, or clear readability gains.
+- Prefer explicit, readable control flow without `do ... end` blocks, and match the surrounding system's naming, layout, and existing helpers (`docs/FRAMEWORK.md` §8.1 rules 2–3 / §8.4 rules 13–15).
 
 ## Deterministic paths and config
 
-- Treat deterministic project-owned resource paths as required.
-- Do not add defensive `FindFirstChild` or nil-guard code around resource paths, config paths, or owned assets when the path is deterministic by project design.
-- Fail loudly during development when required resources are missing.
-- Use defensive checks only for truly optional state, runtime timing issues, or user-driven absence.
+- Treat deterministic project-owned resource, config, and asset paths as required so missing resources fail loudly in development; use `FindFirstChild` or nil guards only for genuinely optional state, runtime timing, or user-driven absence (`docs/FRAMEWORK.md` §8.2 rules 4–5).
 
-## Consistency
+## New systems
 
-- Match the naming and structure already used by the surrounding system.
-- Reuse existing helpers and project conventions before adding new patterns.
-- Keep related logic physically close unless reuse or complexity justifies extraction.
-
-When the repository keeps a canonical coding-habits checklist (for example `docs/FRAMEWORK.md` §8), that checklist is the single source of truth; this file is a compressed always-on subset and must not fork from it.
+- Copy `Systems/Template/` rather than inventing a new system shape, renaming `TemplatePresets` to `XXPresets` and `TemplateUi` to `XXUi` (`docs/FRAMEWORK.md` §8.12 rule 43 / §9.1).
+- Load client UI only from `PlayerAdded` → `CharacterAdded` (and an existing Character), once, then disconnect. Never `require(script.ui)` from `Init` or presentation methods.

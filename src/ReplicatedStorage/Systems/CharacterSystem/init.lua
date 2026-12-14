@@ -5,13 +5,6 @@
 --Last Modified: 2024-03-14 7:06:07
 --]]
 
----- types ----
-type System = {
-	Remotes: { RemoteEvent },
-	whiteList: table,
-	IsLoaded: boolean,
-}
-
 ---- services ----
 local Players = game:GetService("Players")
 local Replicated = game:GetService("ReplicatedStorage")
@@ -57,8 +50,12 @@ setmetatable(CharacterUi, Types.mt)
 
 local DASH_VELOCITY = Vector3.new(0, 0, -100)
 
-local CharacterSystem: System = {
-	whiteList = {},
+local CharacterSystem = {
+	localOnlyMethods = {},
+	RemoteMethods = {
+		ClientToServer = { "HeadPoseChanged" },
+		ServerToClient = {},
+	},
 	players = {},
 	tasks = {},
 	IsLoaded = false,
@@ -98,7 +95,7 @@ end
 
 function CharacterSystem:PlayerAdded(sender, player: Player, args)
 	if IsServer then
-		if sender ~= SENDER then
+		if sender ~= SENDER or not Util.IsPlayerActive(player) then
 			return
 		end
 		local character = player.Character
@@ -107,12 +104,21 @@ function CharacterSystem:PlayerAdded(sender, player: Player, args)
 			if not player:HasAppearanceLoaded() then
 				player.CharacterAppearanceLoaded:Wait()
 			end
-			local head = model:WaitForChild("Head")
+			if not Util.IsPlayerActive(player) or player.Character ~= model then
+				return
+			end
+			local head = model:WaitForChild("Head", 5)
+			if not head then
+				return
+			end
 			local onPlayerHead = StarterGui:WaitForChild("Templates"):WaitForChild("onPlayerHead"):Clone()
 			onPlayerHead.Enabled = true
 			onPlayerHead.Parent = head
 
-			local Humanoid = model:WaitForChild("Humanoid")
+			local Humanoid = model:WaitForChild("Humanoid", 5)
+			if not Humanoid then
+				return
+			end
 			Humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
 			Humanoid.AutoJumpEnabled = false
 			Humanoid.UseJumpPower = false
@@ -124,22 +130,49 @@ function CharacterSystem:PlayerAdded(sender, player: Player, args)
 		end
 
 		if character then
-			BuildCharacter(character)
+			task.spawn(BuildCharacter, character)
 		end
 
-		player.CharacterAdded:Connect(function(model)
+		local conn = player.CharacterAdded:Connect(function(model)
 			BuildCharacter(model)
 		end)
-
-		self.Client:PlayerAdded(player)
+		self.tasks[player.UserId] = conn
 	else
-		local pendingCalls = CharacterUi.pendingCalls
+		local uiLoaded = false
+		local uiLoading = false
+		local characterAdded
+		local function initUi()
+			if uiLoaded or uiLoading then
+				return
+			end
+			uiLoading = true
+			local pendingCalls = CharacterUi.pendingCalls
+			local ok, err = pcall(function()
+				local loadedUi = require(script.ui)
+				loadedUi.Init()
+				local callIndex = 1
+				while callIndex <= #pendingCalls do
+					local call = pendingCalls[callIndex]
+					loadedUi[call.functionName](table.unpack(call.args))
+					callIndex += 1
+				end
+				CharacterUi = loadedUi
+			end)
+			uiLoading = false
+			if not ok then
+				warn(`[CharacterSystem] Client UI failed to load: {tostring(err)}`)
+				return
+			end
+			uiLoaded = true
+			if characterAdded then
+				characterAdded:Disconnect()
+				characterAdded = nil
+			end
+		end
 
-		CharacterUi = require(script.ui)
-		CharacterUi.Init()
-
-		for _, call in ipairs(pendingCalls) do
-			CharacterUi[call.functionName](table.unpack(call.args))
+		characterAdded = player.CharacterAdded:Connect(initUi)
+		if player.Character then
+			initUi()
 		end
 	end
 end
@@ -148,6 +181,11 @@ function CharacterSystem:PlayerRemoving(sender, player)
 	if IsServer then
 		if sender ~= SENDER then
 			return
+		end
+		local conn = self.tasks[player.UserId]
+		if conn then
+			conn:Disconnect()
+			self.tasks[player.UserId] = nil
 		end
 		headPoseLastSentAt[player.UserId] = nil
 		headPoseTargets[player.UserId] = nil
@@ -160,12 +198,11 @@ end
 
 function CharacterSystem:HeadPoseChanged(sender, player, args)
 	if IsServer then
-		local sourcePlayer = sender == SENDER and player or sender
-		local poseArgs = args or (sender ~= SENDER and player)
-		if not sourcePlayer or not sourcePlayer:IsDescendantOf(Players) then
+		local sourcePlayer = Util.ResolveRequestingPlayer(sender, player)
+		if not sourcePlayer or not Util.IsPlayerActive(sourcePlayer) then
 			return
 		end
-		if typeof(poseArgs) ~= "table" then
+		if typeof(args) ~= "table" then
 			return
 		end
 
@@ -175,8 +212,8 @@ function CharacterSystem:HeadPoseChanged(sender, player, args)
 			return
 		end
 
-		local pitch = tonumber(poseArgs.pitch)
-		local yaw = tonumber(poseArgs.yaw)
+		local pitch = tonumber(args.pitch)
+		local yaw = tonumber(args.yaw)
 		if not pitch or not yaw then
 			return
 		end

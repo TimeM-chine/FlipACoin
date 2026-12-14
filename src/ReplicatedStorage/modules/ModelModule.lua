@@ -24,6 +24,9 @@ function ModelModule.SetModelCollide(model, collide, whiteList)
 end
 
 function ModelModule.SetModelAnchor(model, anchor)
+	if model:IsA("BasePart") then
+		model.Anchored = anchor
+	end
 	for _, des in model:GetDescendants() do
 		if des:IsA("BasePart") then
 			des.Anchored = anchor
@@ -80,11 +83,16 @@ function ModelModule.SetModelCollisionGroup(model: Model, groupId)
 			des.CollisionGroup = groupId
 		end
 	end
-	model.DescendantAdded:Connect(function(descendant)
-		if descendant:IsA("BasePart") then
-			descendant.CollisionGroup = groupId
-		end
-	end)
+	-- local con
+	-- con = model.DescendantAdded:Connect(function(descendant)
+	-- 	if descendant:IsA("BasePart") then
+	-- 		descendant.CollisionGroup = groupId
+	-- 	end
+	-- end)
+
+	-- task.delay(60, function()
+	-- 	con:Disconnect()
+	-- end)
 end
 
 function ModelModule.GetMass(model)

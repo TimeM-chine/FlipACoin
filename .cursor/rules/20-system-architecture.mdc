@@ -7,38 +7,20 @@ alwaysApply: false
 
 # Architecture
 
-## Entry points and registration
+Canonical authority: `docs/FRAMEWORK.md` §3–§6 and §8.3 / §8.5; this file is a compressed subset.
 
-- Find the project's real runtime entry points before adding new modules or systems.
-- Keep new runtime modules aligned with the existing loader and startup flow.
-- If the project has an active registry, update that registry when a new runtime unit is meant to run.
-- Add priority / load-order entries only when startup order is truly required.
+## Entry points, registration, and responsibilities
+
+- Align new runtime modules with the existing loader (`SystemMgr`), updating the active registry when a system should run and adding `LoadOrder` entries only when startup order truly matters (`docs/FRAMEWORK.md` §3 / §9.1).
+- Keep system `init.lua` focused on initialization, bridge logic, and orchestration; move heavy feature logic into split-out modules, constants into `Presets` / `configs`, and client rendering into `ui.lua` (`docs/FRAMEWORK.md` §4.1).
 
 ## Communication layers
 
-- Reuse the repository's existing communication layer before introducing a second one.
-- Keep server-authoritative logic on the server, then wire client presentation on top of it.
-- Preserve existing ownership boundaries between orchestration modules, feature logic, and client rendering.
-- Name cross-endpoint methods by what each side executes: use command-style names when both server and client perform the same business action, and reserve past-tense event names for pure "this already happened" notifications.
+- Reuse `SystemMgr` bridges (`self.Client` / `self.AllClients` / `self.Server`) rather than inventing parallel communication layers (`docs/FRAMEWORK.md` §4 / §8.5 rule 16).
+- Keep authoritative state on the server and wire client presentation on top of it (`docs/FRAMEWORK.md` §8.5 rule 17 / §8.9 rule 37).
+- Name cross-endpoint methods by what each side executes: command-style names when both endpoints perform the business action, past-tense event names (`RunEnded`) only for pure post-facto notifications (`docs/FRAMEWORK.md` §8.5 rule 23).
 
-## File responsibilities
+## Change strategy and assets
 
-- Keep entry modules focused on initialization, bridge logic, and orchestration.
-- Move heavy feature logic into the repository's established split-out modules instead of growing entry files indefinitely.
-- Keep constants and rules in the repository's existing config / preset layer.
-- Keep client rendering and local interaction logic in the repository's existing UI layer.
-
-## Change strategy
-
-- Do not assume a new feature needs a new top-level module; first check whether an existing owner already fits.
-- Understand the current call chain before changing behavior in a central runtime path.
-- Preserve the repository's existing dependency direction unless there is a strong reason to refactor it.
-- Avoid circular dependencies.
-- Do not store large, long-lived state without a clear cleanup path.
-- Remember to handle both server and client behavior when touching shared runtime entry points.
-
-## Assets
-
-- Reuse established asset locations and config-driven references before introducing new paths.
-- Colocate source-controlled feature assets with the feature only when the repository already uses that pattern.
-- Do not assume new art, audio, or models are required for normal code tasks; first wire features to existing assets and asset paths already used by the codebase.
+- Check whether an existing system owns the feature before adding a new top-level module; trace the call chain before editing shared paths, avoid circular dependencies (`GetSystemMgr()`), handle both server and client branches on shared methods, and pair long-lived state with `PlayerRemoving` or TTL cleanup (`docs/FRAMEWORK.md` §8.3 rule 8 / §8.5 rules 18–22).
+- Wire features to existing config-driven asset paths before assuming new art, audio, or models are needed; colocate source-controlled feature assets only where the repository already uses that pattern.

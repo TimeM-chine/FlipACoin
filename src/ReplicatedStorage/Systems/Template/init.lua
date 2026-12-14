@@ -12,24 +12,32 @@ local Replicated = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 ---- requires ----
-local Presets = require(script.Presets)
+local TemplatePresets = require(script.Presets)
 local Types = require(Replicated.configs.Types)
+local Util = require(Replicated.modules.Util)
+local RateLimit = require(Replicated.modules.RateLimit)
 
 ---- common variables ----
 local IsServer = RunService:IsServer()
 local SENDER, SystemMgr
+local REQUEST_COOLDOWN = 0.2
 
 ---- server variables ----
 local PlayerServerClass, AnalyticsService
 
 ---- client variables ----
 local LocalPlayer, ClientData
-local TemplateUi = { pendingCalls = {} }
+local TemplateUi: any = { pendingCalls = {} }
 setmetatable(TemplateUi, Types.mt)
 
-local Template: Types.System = {
-	whiteList = {},
+local Template = {
+	localOnlyMethods = {},
+	RemoteMethods = {
+		ClientToServer = { "RequestExample" },
+		ServerToClient = {},
+	},
 	players = {},
+	lastRequestAt = {},
 	tasks = {},
 	IsLoaded = false,
 }
@@ -64,23 +72,75 @@ function Template:PlayerAdded(sender, player, args)
 		if sender ~= SENDER then
 			return
 		end
-
-		self.Client:PlayerAdded(player, args)
 	else
-		local pendingCalls = TemplateUi.pendingCalls
-
-		TemplateUi = require(script.ui)
-		TemplateUi.Init()
-
-		for _, call in ipairs(pendingCalls) do
-			TemplateUi[call.functionName](table.unpack(call.args))
+		local uiLoaded = false
+		local uiLoading = false
+		local characterAdded
+		local function initUi()
+			if uiLoaded or uiLoading then
+				return
+			end
+			uiLoading = true
+			local pendingCalls = TemplateUi.pendingCalls
+			local ok, err = pcall(function()
+				local loadedUi = require(script.ui)
+				loadedUi.Init()
+				local callIndex = 1
+				while callIndex <= #pendingCalls do
+					local call = pendingCalls[callIndex]
+					loadedUi[call.functionName](table.unpack(call.args))
+					callIndex += 1
+				end
+				TemplateUi = loadedUi
+			end)
+			uiLoading = false
+			if not ok then
+				warn(`[Template] Client UI failed to load: {tostring(err)}`)
+				return
+			end
+			uiLoaded = true
+			if characterAdded then
+				characterAdded:Disconnect()
+				characterAdded = nil
+			end
 		end
+
+		characterAdded = player.CharacterAdded:Connect(initUi)
+		if player.Character then
+			initUi()
+		end
+	end
+end
+
+function Template:PlayerRemoving(sender, player)
+	if IsServer and sender == SENDER then
+		self.lastRequestAt[player.UserId] = nil
 	end
 end
 
 ---- [[ Both Sides ]] ----
 
 ---- [[ Server Only ]] ----
+
+-- Minimal Client→Server request shape. The bridge delivers a client call as
+-- (Player, nil, payload...); a server-internal caller passes (SENDER, player, payload...).
+-- A client that fills the second slot resolves to nil and is rejected.
+function Template:RequestExample(sender, player, payload)
+	local requestingPlayer = Util.ResolveRequestingPlayer(sender, player)
+	if not IsServer or not requestingPlayer or not Util.IsPlayerActive(requestingPlayer) then
+		return false, "invalid request"
+	end
+	if type(payload) ~= "table" then
+		return false, "invalid payload"
+	end
+	-- RateLimit records os.clock() only when it admits the call, so a rejected
+	-- request never pushes the next allowed time further out.
+	if not RateLimit.TryConsume(self.lastRequestAt, requestingPlayer.UserId, REQUEST_COOLDOWN) then
+		return false, "too fast"
+	end
+	-- business logic goes here; return a structured result the caller can consume
+	return true, { userId = requestingPlayer.UserId }
+end
 
 ---- [[ Client Only ]] ----
 

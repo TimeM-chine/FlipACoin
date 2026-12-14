@@ -1295,26 +1295,29 @@ function CoinFlipUi.SyncRunState(args)
 		nextCosts = args.nextCosts or {},
 		derivedStats = args.derivedStats or {},
 	}
-	ClientData:SetOneData(dataKey.wins, cash)
-	ClientData:SetOneData(dataKey.runData, args.runData)
+	local patch = {
+		[dataKey.wins] = cash,
+		[dataKey.runData] = args.runData,
+	}
 	if args.dailyClaim then
-		ClientData:SetOneData(dataKey.dailyClaim, args.dailyClaim)
+		patch[dataKey.dailyClaim] = args.dailyClaim
 	end
 	if args.loadoutState then
-		ClientData:SetOneData("loadoutState", args.loadoutState)
-		ClientData:SetOneData(dataKey.equippedCoin, args.loadoutState.equippedCoin)
-		ClientData:SetOneData(dataKey.ownedCoins, args.loadoutState.ownedCoins)
-		ClientData:SetOneData(dataKey.equippedDeskSetup, args.loadoutState.equippedDeskSetup)
-		ClientData:SetOneData(dataKey.ownedDeskSetups, args.loadoutState.ownedDeskSetups)
-		ClientData:SetOneData(dataKey.equippedChair, args.loadoutState.equippedChair)
-		ClientData:SetOneData(dataKey.ownedChairs, args.loadoutState.ownedChairs)
+		patch.loadoutState = args.loadoutState
+		patch[dataKey.equippedCoin] = args.loadoutState.equippedCoin
+		patch[dataKey.ownedCoins] = args.loadoutState.ownedCoins
+		patch[dataKey.equippedDeskSetup] = args.loadoutState.equippedDeskSetup
+		patch[dataKey.ownedDeskSetups] = args.loadoutState.ownedDeskSetups
+		patch[dataKey.equippedChair] = args.loadoutState.equippedChair
+		patch[dataKey.ownedChairs] = args.loadoutState.ownedChairs
 	end
 	if args.rebirthState then
-		ClientData:SetOneData("rebirthState", args.rebirthState)
-		ClientData:SetOneData(dataKey.rebirth, args.rebirthState.rebirth)
-		ClientData:SetOneData(dataKey.fateShards, args.rebirthState.fateShards)
-		ClientData:SetOneData(dataKey.rebirthTree, args.rebirthState.rebirthTree)
+		patch.rebirthState = args.rebirthState
+		patch[dataKey.rebirth] = args.rebirthState.rebirth
+		patch[dataKey.fateShards] = args.rebirthState.fateShards
+		patch[dataKey.rebirthTree] = args.rebirthState.rebirthTree
 	end
+	ClientData:ApplyPatch(patch)
 	CashValue.Text = `$ {Util.FormatNumber(cash, true)}`
 	ChanceValue.Text = `{math.round((args.derivedStats.headsChance or 0) * 1000) / 10}%`
 	StreakValue.Text = tostring(args.runData.currentStreak or 0)

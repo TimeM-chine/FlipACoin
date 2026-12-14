@@ -1,41 +1,28 @@
 {
   "centralRoot": "../CentralRules",
+  "centralBaseline": "883a84a73de92d8309946fe7b50852027d97ca24",
+  "approvedLocalDiffs": [],
   "files": [
-    {
-      "source": "AGENTS.md",
-      "target": "AGENTS.md"
-    },
-    {
-      "source": ".cursor/rules/00-project-context.mdc",
-      "target": ".cursor/rules/00-project-context.mdc"
-    },
-    {
-      "source": ".cursor/rules/05-assets-studio-rojo.mdc",
-      "target": ".cursor/rules/05-assets-studio-rojo.mdc"
-    },
-    {
-      "source": ".cursor/rules/10-luau-style.mdc",
-      "target": ".cursor/rules/10-luau-style.mdc"
-    },
-    {
-      "source": ".cursor/rules/20-system-architecture.mdc",
-      "target": ".cursor/rules/20-system-architecture.mdc"
-    },
-    {
-      "source": ".cursor/rules/30-data-and-configs.mdc",
-      "target": ".cursor/rules/30-data-and-configs.mdc"
-    },
-    {
-      "source": ".cursor/rules/40-ui-and-client-patterns.mdc",
-      "target": ".cursor/rules/40-ui-and-client-patterns.mdc"
-    },
-    {
-      "source": ".cursor/rules/50-testing-and-validation.mdc",
-      "target": ".cursor/rules/50-testing-and-validation.mdc"
-    },
-    {
-      "source": "docs/FRAMEWORK.md",
-      "target": "docs/FRAMEWORK.md"
-    }
+    { "source": "AGENTS.md", "target": "AGENTS.md" },
+    { "source": "CLAUDE.md", "target": "CLAUDE.md" },
+    { "source": ".cursor/rules/00-project-context.mdc", "target": ".cursor/rules/00-project-context.mdc" },
+    { "source": ".cursor/rules/05-assets-studio-rojo.mdc", "target": ".cursor/rules/05-assets-studio-rojo.mdc" },
+    { "source": ".cursor/rules/10-luau-style.mdc", "target": ".cursor/rules/10-luau-style.mdc" },
+    { "source": ".cursor/rules/20-system-architecture.mdc", "target": ".cursor/rules/20-system-architecture.mdc" },
+    { "source": ".cursor/rules/30-data-and-configs.mdc", "target": ".cursor/rules/30-data-and-configs.mdc" },
+    { "source": ".cursor/rules/40-ui-and-client-patterns.mdc", "target": ".cursor/rules/40-ui-and-client-patterns.mdc" },
+    { "source": ".cursor/rules/50-testing-and-validation.mdc", "target": ".cursor/rules/50-testing-and-validation.mdc" },
+    { "source": "docs/FRAMEWORK.md", "target": "docs/FRAMEWORK.md" },
+    { "source": "docs/UI_ARCHITECTURE.md", "target": "docs/UI_ARCHITECTURE.md" },
+    { "source": "docs/tasks/TASK_TEMPLATE.md", "target": "docs/tasks/TASK_TEMPLATE.md" },
+    { "source": "docs/workflows/INIT.md", "target": "docs/workflows/INIT.md" },
+    { "source": "docs/workflows/NEW_TASK.md", "target": "docs/workflows/NEW_TASK.md" },
+    { "source": "docs/workflows/CONTINUE.md", "target": "docs/workflows/CONTINUE.md" },
+    { "source": "docs/workflows/INSERT.md", "target": "docs/workflows/INSERT.md" },
+    { "source": "docs/workflows/VERIFY.md", "target": "docs/workflows/VERIFY.md" },
+    { "source": "docs/workflows/DOCS.md", "target": "docs/workflows/DOCS.md" },
+    { "source": "docs/workflows/GOAL.md", "target": "docs/workflows/GOAL.md" },
+    { "source": "docs/workflows/DISCUSS.md", "target": "docs/workflows/DISCUSS.md" },
+    { "source": "tools/framework/framework_tool.py", "target": "tools/framework/framework_tool.py" }
   ]
 }

@@ -35,7 +35,7 @@ local recordingTypes = {
 	Keys.ItemType.candy,
 }
 
-local DropSystem: Types.System = {
+local DropSystem = {
 	whiteList = {},
 	players = {},
 	tasks = {},

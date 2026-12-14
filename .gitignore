@@ -1,0 +1,15 @@
+# Secrets — never commit
+tools/keys/
+
+# Generated commerce/analytics results; hand-maintained catalogs remain trackable
+tools/products/created_products.json
+tools/products/price_update_results.json
+tools/products/product_update_results.json
+tools/products/unused_product_rename_results.json
+tools/analytics/raw_*.json
+
+# Local validation output
+.local/
+*.rbxlx
+*.rbxl
+__pycache__/

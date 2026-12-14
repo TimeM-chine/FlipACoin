@@ -1,6 +1,6 @@
 # PROJECT_LOGIC
 
-更新时间：2026-06-20
+更新时间：2026-12-14
 
 ## 1. 这份文档的定位
 
@@ -22,7 +22,7 @@
 
 ## 2. 当前项目一句话总结
 
-这是一个基于旧 `SystemMgr + Systems` 框架持续改造中的 `Flip A Coin` 项目。
+这是一个基于 `SystemMgr` 5.4 + `ProfileStore` 现代框架持续推进中的 `Flip A Coin` 项目。
 
 当前主玩法目标已经校准为 **单桌 8 人、弱社交、高频 Flip 的桌面运气游戏**：
 
@@ -36,7 +36,7 @@
 - 同桌玩家能感到彼此存在，但不走强社交 / 大厅 simulator 路线
 - 桌面只保留低噪音的他人 Flip、streak、全桌高光反馈
 
-这份仓库里仍保留很多旧 simulator/战斗项目遗留目录，所以不要按“目录里有什么”理解项目，而要按下面两条判断：
+这份仓库里仍保留少量含潜在 Studio 资产的未注册遗留目录（7 个），所以不要按“目录里有什么”理解项目，而要按下面两条判断：
 
 1. `src/ReplicatedStorage/Systems/SystemMgr.lua` 里当前注册了哪些系统
 2. 当前启动链真正会 require 哪些脚本
@@ -48,16 +48,15 @@
 先记住这些事实：
 
 - `default.project.json` 当前项目名是 `Flip A Coin`
-- `src/ReplicatedStorage/Systems` 下很多系统目录目前没有启用
-- `src/ReplicatedStorage/Systems/SystemMgr Fail.lua` 是旧版本，不是当前入口
-- `BaseSystem.lua` 是新基类尝试，但当前活跃系统大多仍是手写风格
-- `analytics.server.lua` 整个文件仍是注释状态；当前主线埋点走已注册的 `AnalyticsSystem` + Roblox `AnalyticsService`
+- `GameConfig.IsPublished = false`：项目尚未正式上线；生产 DataStore 使用 `ProfileStore` 名称 `"FlipACoinPlayerData_v1"`
+- `src/ReplicatedStorage/Systems` 下仍有 7 个含 `Assets/init.meta.json` 的未注册旧系统目录暂留待 Studio 资产确认，它们不参与运行时主链路
+- `analytics.server.lua` 是 GameAnalytics SDK 注释模板（不含任何密钥）；当前主线埋点走已注册的 `AnalyticsSystem` + `AnalyticsQueue` -> Roblox `AnalyticsService`
 - `Excels/` 和大部分 `ExcelConfig/` 更像数据工具或旧数据沉淀，不等于都在当前玩法链路里生效
 
 结论：
 
-- 当前项目是“旧框架 + 新玩法主线”
-- 理解项目时，先认主线，再认遗留
+- 当前项目是“SystemMgr 5.4 现代框架 + Flip A Coin 玩法主线”
+- 理解项目时，先认注册表主线，再认遗留资产目录
 
 ---
 
@@ -93,15 +92,18 @@ FlipACoin
 - `src/ReplicatedStorage/configs`
   - 全局配置、数据 key、默认存档、调试存档
 - `src/ReplicatedStorage/modules`
-  - 通用工具模块
-  - 当前最常用的是 `ScheduleModule`、`Util`、`TableModule`
+  - 通用工具模块：`ScheduleModule`、`Util`、`TableModule`、`RateLimit`、`ModelModule`、`Localization`、`LocalizationStrings`、`TweenModule`
 - `src/ReplicatedStorage/ExcelConfig`
   - 当前明确仍在主链路使用的是 `PlayerLevel.lua`
   - 由 `PlayerSystem/Presets.lua` 读取等级表
+- `src/ServerStorage/libs`
+  - `ProfileStore.lua` 持久化引擎
 - `src/ServerStorage/modules`
-  - 服务端数据层、排行榜、全局数据等私有模块
+  - 服务端私有基础设施：`DataManager`、`PlayerLeaderstats`、`AnalyticsQueue`、`GameAnalyticsBridge`、`gameanalytics-sdk`、`BillboardManager`、`GlobalDataModule`
 - `src/ServerStorage/classes`
   - `PlayerServerClass` 服务端玩家包装层
+- `src/ServerStorage/tests`
+  - `SystemMgrRegression`（仅 Studio 安装的框架回归套件）
 - `src/ServerScriptService`
   - 服务端启动入口和少量非系统脚本
 - `src/StarterGui/Main`
@@ -142,9 +144,10 @@ FlipACoin
 玩家脚本阶段：
 
 - `src/StarterPlayer/StarterPlayerScripts/client.client.lua`
-  - `require(Replicated.Systems.SystemMgr)`
   - 启动 `Modules/FirstPersonCamera.lua`
-  - 然后 `SystemMgr.Start()`
+  - `assert(SystemMgr.Start())` 拉起所有活跃系统
+  - Studio 环境下显式初始化 `TestSystem/ui` 并安装 `StudioTestBridge`
+  - 同目录 `SystemMgrRegressionClient.client.lua` 仅在 Studio 环境下响应服务端框架回归测试
   - 注意：`FirstPersonCamera.lua` 是旧文件名；当前首发语义是“两态第一人称相机”，不是固定封闭第一人称
 
 主 UI 阶段：
@@ -170,15 +173,16 @@ FlipACoin
 启动顺序：
 
 1. `require(Replicated.Systems.SystemMgr)`
-2. `SystemMgr.Start()`
-3. `GlobalDataModule.Init()`
-4. `BillboardManager.initBillboard()`
-5. `ScheduleModule.AddSchedule(60, ...)` 每分钟刷新排行榜展示并保存在线玩家 `wins` 排行数据
+2. `assert(SystemMgr.Start())`（串行加载并按 `LoadOrder` 优先初始化 `PlayerSystem`、`CharacterSystem`）
+3. Studio 环境下安装 `StudioTestBridge.Install()` 与 `SystemMgrRegression.Install()`
+4. `GlobalDataModule.Init()`
+5. `BillboardManager.initBillboard()`
+6. `ScheduleModule.AddSchedule(60, ...)` 每分钟刷新排行榜展示并保存在线玩家 `wins` 排行数据（Studio 且 `GameConfig.IsPublished == true` 时内部跳过线上写操作）
 
 注意：
 
 - `SystemMgr.Start()` 会在服务端内部延迟 require `DataManager` 与 `PlayerServerClass`
-- `GlobalDataModule` 和排行榜逻辑不属于 `Systems` 主框架，但确实在当前服端启动时执行
+- `GlobalDataModule` 和排行榜逻辑不属于 `Systems` 主框架，但确实在当前服务端启动时执行
 
 ---
 
@@ -232,60 +236,46 @@ Studio 中还会额外注册 `TestSystem`；生产运行时不 require、不创�
 
 优先假设它们由 `PlayerSystem` 和 `CharacterSystem` 先铺底。
 
-### 6.3 桥接机制
+### 6.3 桥接机制与启动状态机
 
-`SystemMgr` 会自动给系统生成这些代理：
+`SystemMgr` 5.4 会为每个已注册系统生成方向受控的远端代理：
 
 - 服务端：
-  - `self.Client:Method(...)`
+  - `self.Client:Method(player, ...)`
   - `self.AllClients:Method(...)`
 - 客户端：
   - `self.Server:Method(...)`
 
-也就是说，项目通常不是手写一堆 RemoteEvent，而是靠系统函数自动桥接。
+关键运行时约定：
 
-当前还要额外记住：
+- `RemoteEvent` / `UnreliableRemoteEvent` 直接挂在 `SystemMgr.lua`（`script`）下，由服务端创建、客户端 `WaitForChild` 绑定
+- `SystemMgr.Start()` 维护显式状态机（`idle -> starting -> ready / failed`），提供 `AwaitStart()`、`GetStartState()`、`GetSystemState()`、`SetErrorReporter()`，任何客户端在 `ready` 前到达的远端请求会被安全拒绝
 
-- 运行时桥接实例现在统一放在 `ReplicatedStorage.Systems.SystemMgrRuntime`
-- 不要再假设 `RemoteEvent / UnreliableRemoteEvent` 会直接挂在 `SystemMgr.lua` 这个 `ModuleScript` 下面
-- 这样做是为了避免 Studio Play 补测时客户端卡在 `WaitForChild("RemoteEvent")`
+### 6.4 `localOnlyMethods` 与显式 `RemoteMethods` 契约
 
-### 6.4 `whiteList` 的真实语义
+全部活跃系统已迁移至 `SystemMgr` 5.4 显式远端白名单（`compatibilityRemoteSystems` 为空）：
 
-`whiteList` 不是“允许远端调用”的名单，实际含义相反：
-
-- 被加入 `whiteList` 的函数不会自动桥接
-- 若远端尝试调用白名单函数，`SystemMgr` 会拦截并警告
-- 白名单通常用于：
-  - 系统内部方法
-  - 服务端权威方法
-  - 不希望暴露给另一端的逻辑
+- `RemoteMethods = { ClientToServer = {...}, ServerToClient = {...} }`：必须显式声明双向允许的远端方法；未声明的方法一律无法跨端调用
+- `localOnlyMethods`：标记仅限同端调用的生命周期/内部方法，禁止桥接；若与 `RemoteMethods` 冲突会在启动期报错
+- 所有 `ClientToServer` 处理函数使用 `Util.ResolveRequestingPlayer(player, ...)` 校验发送者，禁止信任客户端传入的 `targetPlayer`
 
 ### 6.5 生命周期管理
 
-`SystemMgr.Start()` 在服务端会统一处理：
+`SystemMgr.Start()` 统一协调服务端与客户端生命周期：
 
-- `PlayerAdded`
-- `PlayerRemoving`
-
-并且 `PlayerRemoving` 顺序是当前项目的重要约定：
-
-1. 先跑所有系统的 `PlayerRemoving`
-2. 再 `DataManager:ReleaseProfile(player)`
-3. 最后 `PlayerServerClass.RemoveIns(player)`
-
-这个顺序保证：
-
-- 系统清理时玩家数据仍可写
-- Profile 释放前可以做最后同步/结算
+- 服务端 `PlayerAdded`：通过 `PlayerServerClass.GetIns(player, true)` 等待 `ProfileStore` 会话就绪，再按确定性顺序串行调用各系统 `PlayerAdded`；每步前通过 `Util.IsPlayerActive(player)` 检查，玩家中途离开即中止
+- 客户端 `PlayerAdded`：`PlayerSystem:PlayerAdded` 推送初始数据到客户端 `InitializePlayer` -> `ClientData.InitData(data)` -> `SystemMgr.RunClientPlayerAdded()`，统一触发全部系统的客户端 `PlayerAdded`（不再允许跨端调用 `self.Client:PlayerAdded`）
+- 服务端 `PlayerRemoving` 严格顺序：
+  1. 标记 `player:SetAttribute(Util.PlayerRemovingAttribute, true)`
+  2. 依次运行所有系统的 `PlayerRemoving`（清理占座、内存会话、flush 分析队列等）
+  3. `PlayerServerClass.PlayerRemoving(player)`
+  4. `DataManager.PlayerRemoving(player)` 结束并释放 `ProfileStore` 会话
 
 ### 6.6 安全与兼容处理
 
-`SystemMgr` 里还有几条对协作很重要：
-
-- 远端调用会检查玩家是否还在 `Players` 中
-- 未加载系统会返回安全代理并警告，而不是直接炸掉
-- 客户端收到 Remote 后，如果目标系统还没 `IsLoaded`，会等待对应 `IsLoaded` 标记
+- 远端调用统一检查 `Util.IsPlayerActive(player)`，拒绝已离开或正在离开的玩家请求
+- 高频客户端上报（如头部姿态、桌面敲击反应、设备画像、购买漏斗）分别配合 `UnreliableRemoteEvent`、`RateLimit.TryConsume` 或服务端白名单清洗
+- 服务端与客户端分别在 `BindToClose` / `Start` 失败时做错误隔离与有序收尾
 
 ---
 
@@ -300,19 +290,17 @@ Studio 中还会额外注册 `TestSystem`；生产运行时不 require、不创�
 
 当前职责：
 
-- 服务端在 `PlayerAdded` 时把整份玩家数据发给客户端
-- 客户端初始化 `ClientData`
-- 创建 `leaderstats`
-- 当前把 `wins` 展示成 `Cash`
-- 负责刷新头顶 UI 信息
+- 服务端在 `PlayerAdded` 时通过 `InitializePlayer` 把整份玩家数据发给客户端
+- 客户端收到 `InitializePlayer` 后初始化 `ClientData.InitData(data)` 并调用 `SystemMgr.RunClientPlayerAdded()` 触发各系统客户端 `PlayerAdded`
+- 通过 `ServerStorage/modules/PlayerLeaderstats.lua` 创建并维护 `leaderstats`（将 `wins` 展示为 `Cash`）
+- 负责刷新头顶 UI 信息，客户端 `ui.lua` 通过 `ClientData:ObserveKeys` 监听数据变更
 - 等级经验仍保留旧框架能力，等级表来自 `ExcelConfig/PlayerLevel.lua`
 
 重要事实：
 
-- `PlayerSystem` 现在既承担“数据镜像初始化”，也承担“Cash 和头顶展示刷新”
-- 头顶 UI 文案已经被改造成服务当前玩法
-- 玩家 / 假玩家头顶第一行显示当前 `Streak N`，不显示座位号；下一行通常显示当前装备 Coin，首局引导未完成时会切到引导动作文案
-- 但内部仍残留一些旧字段/旧逻辑痕迹，例如 `Rebirth` 路径和某些旧命名
+- `PlayerSystem` 承担“数据镜像初始化 + 客户端生命周期触发”以及“Cash 与头顶展示刷新”
+- 头顶 UI 文案已服务于当前玩法：第一行显示当前 `Streak N`，下一行显示当前装备 Coin 或首局引导动作文案
+- 旧 `DoorSystem` 引用与死代码 `Rebirth` 方法已移除
 
 ### 7.2 `CharacterSystem`
 
@@ -573,8 +561,9 @@ Studio 中还会额外注册 `TestSystem`；生产运行时不 require、不创�
 - `GetLoadoutBonuses()` 给 `CoinFlipSystem` 计算正面概率、Cash 倍率和 flip 间隔倍率；当前会合并 Coin / Desk / Chair 装备和已拥有的 FlipACoin gamepass 加成
 - Desk Setup 装备成功后通知 `DecorationSystem` 刷新座位可视化
 - `EcoSystem/ui.lua` 管理 `Frames.Shop / Boosts / Inventory`；Boosts 是独立付费面板，只展示 `Products.flipACoin` 和 `GamePasses`，不复用 Shop 的 Coin / Desk / Chair 侧栏
-- `MarketplaceService.ProcessReceipt` 处理 `EcoPresets.Products.flipACoin` 下的 Developer Product：Cash 包、Rebirth Points 包、Apex 外观礼包和购买后立即使用的 `paidCash2x10m`
-- 未注册 product receipt 会保持 `NotProcessedYet`，不会静默承认为已发货；发货成功但 `PurchaseHistory` 写失败时有同服内存记录避免同服重试重复发货
+- `MarketplaceService.ProcessReceipt` 处理 Cash 包、Rebirth Points 包、Apex 装备礼包和购买后立即使用的 `paidCash2x10m`，严格以 `ProfileStore` 的 `processedReceipts` + `ConfirmReceiptSaved` 作为唯一原子落盘权威（移除独立 `PurchaseHistory` 防止双库脑裂，仅在 `LastSavedData` 确认包含该回执后才返回 `PurchaseGranted`），并保留 `GetProductInfoAsync` 重试缓存。
+- Apex 商品描述为 `3 apex cosmetics`，但装备后会改变收益和概率，`coin10` 还提供反面重掷机会。
+- 未注册 product receipt 会保持 `NotProcessedYet`，不会静默承认为已发货；旧未注册 simulator 商品分发分支已清理。
 - `PromptGamePassPurchaseFinished` / 进服 ownership 检查处理 `EcoPresets.GamePasses` 下的 `vip / winsX2 / luckyCharm / quickFlip`；发放后统一记录 `coinflip_gamepass_granted`，`source` 为 `purchase` 或 `ownershipSync`
 - `CoinFlipSystem` 全量状态同步会携带 `gamePasses / loadoutState / rebirthState`，确保付费发货后 Boosts、Inventory、Rebirth 与 HUD 刷新读同一份客户端数据
 - Rewarded Ads 因 Roblox 新游戏 eligibility / DAU 要求移出首发范围；当前没有 `AdService` 路径、广告奖励 product 或广告 potion
@@ -586,7 +575,7 @@ Studio 中还会额外注册 `TestSystem`；生产运行时不 require、不创�
 - `GamePassEffects`：VIP 小幅 Cash / Luck 和外观解锁、`winsX2` 的 flip Cash 倍率、`luckyCharm` 的 Heads 概率加成、`quickFlip` 的 flip 间隔倍率
 - `BuffSystem:GetLuckyBoost()` 兼容当前 `luckyCharm` 字段和旧 `lucky` 字段；当前 Flip 主线的 Heads 概率仍以 `EcoPresets.BuildLoadoutBonuses()` 为准
 
-付费 id 为 `0` 时运行时 UI 会禁用未配置的购买按钮。当前 FlipACoin 首发付费 product / gamepass id 已填入，剩余工作是 Roblox 实际购买 prompt、receipt 发货和 UI / analytics 刷新验证。
+付费 id 为 `0` 时运行时 UI 会禁用未配置的购买按钮。首发 product / gamepass id 已填入，当前购买路径未接入 `ArePaidRandomItemsRestricted` 检查。
 
 ### 7.4aa `PotionSystem` / `BuffSystem`
 
@@ -668,7 +657,8 @@ Studio 中还会额外注册 `TestSystem`；生产运行时不 require、不创�
 
 当前职责：
 
-- 作为 Roblox `AnalyticsService` 的服务端内部门面；绝大多数公开记录方法都在 `whiteList`，不暴露给客户端 remote。例外是 `ReportDeviceProfile()` 这类客户端只能上报自身低基数设备画像、且服务端会清洗字段的一次性入口。
+- 作为服务端分析门面，通过 `ServerStorage/modules/AnalyticsQueue.lua` 统一调用 Roblox `AnalyticsService`；内部方法在 `localOnlyMethods` 中隔离，仅通过 `RemoteMethods.ClientToServer` 暴露 `ReportDeviceProfile` 与 `ReportPurchaseFunnelClient`，并在服务端用 `Util.ResolveRequestingPlayer` 和白名单清洗字段。
+- 客户端在 `PlayerAdded()`（`SystemMgr` ready 后）上报本机低基数设备画像，避免在启动未就绪时触发远端拒绝。
 - 购买漏斗使用 `coinflip_purchase_funnel` 的 `entry / prompt_result / delivery` 三阶段；前两阶段只接受本人客户端的固定类型和数值 Store ID，delivery 只由服务端成功发货路径记录。Studio 跳过正式 Analytics、onboarding 和 economy API 调用。
 - `coinflip_flip_resolved` 的三个自定义字段当前是：兼容 `result`、压缩 round outcome（形如 `c3_h2_success_s2_4_pair`，末尾带 combo key）、当前装备 Coin id
 - Custom events 先按 `player + eventName + CustomField01/02/03` 在内存队列聚合同字段 value，再定时发送；不新增 batch size 字段，避免抬高字段组合基数
@@ -762,19 +752,18 @@ Studio 中还会额外注册 `TestSystem`；生产运行时不 require、不创�
 
 ### 8.1 玩家进入游戏
 
-1. `DataManager` 在 `Players.PlayerAdded` 时加载 Profile
+1. `DataManager` 在 `Players.PlayerAdded` 时通过 `ProfileStore:StartSessionAsync` 加载并 `Reconcile` 会话
 2. 成功后给玩家挂 `profileLoaded`
 3. `SystemMgr.Start()` 里的 `HandlePlayerAdded()` 通过 `PlayerServerClass.GetIns(player, true)` 等待数据就绪
-4. 各系统的 `PlayerAdded` 才开始真正执行
+4. 各系统的服务端 `PlayerAdded` 按 `LoadOrder` 优先顺序串行执行
 
 玩家“刚进服过一会儿才能上桌”的服务端硬等待主要在第 3 步：`PlayerServerClass:WaitForDataLoaded()` 最多等 `profileLoaded` `15` 秒；数据没准备好前 `TableSeatSystem:PlayerAdded()` 不会排自动入座。客户端视觉上还叠加 `ReplicatedFirst.LoadingScreen` 的首发图片预加载进度与淡出时间；玩家在进度达到 50% 后可以 Skip 提前进入。
 
 ### 8.2 玩家数据下发
 
-1. `PlayerSystem:PlayerAdded()` 读取完整数据
-2. 服务端通过系统桥接把数据发给客户端
-3. 客户端 `ClientData.InitData(args.data)`
-4. 客户端各系统 UI 再读取 `ClientData`
+1. `PlayerSystem:PlayerAdded()` 读取完整数据并通过 `self.Client:InitializePlayer(player, data)` 下发
+2. 客户端 `PlayerSystem:InitializePlayer()` 执行 `ClientData.InitData(data)` 并调用 `SystemMgr.RunClientPlayerAdded()`
+3. 各系统随后通过 `ClientData:ApplyPatch()` 增量同步变更，UI 通过 `ClientData:GetData()` / `ClientData:ObserveKeys()` 响应更新
 
 所以：
 
@@ -815,11 +804,10 @@ Studio 中还会额外注册 `TestSystem`；生产运行时不 require、不创�
 
 ### 8.5 离开时清理
 
-1. 所有系统先执行 `PlayerRemoving`
-2. `TableSeatSystem` 清理占座
-3. `CoinFlipSystem` / 其他系统清空本地缓存
-4. `DataManager:ReleaseProfile()`
-5. `PlayerServerClass.RemoveIns()`
+1. `SystemMgr` 标记 `Util.PlayerRemovingAttribute`
+2. 所有系统先执行 `PlayerRemoving`（`TableSeatSystem` 清理占座、`CoinFlipSystem` / `AnalyticsSystem` / 其他系统清理缓存与 flush 队列）
+3. `PlayerServerClass.PlayerRemoving(player)` 清理实例与 `leaderstats` 引用
+4. `DataManager.PlayerRemoving(player)` 结束并释放 `ProfileStore` 会话
 
 ---
 
@@ -838,29 +826,31 @@ Studio 中还会额外注册 `TestSystem`；生产运行时不 require、不创�
 
 职责：
 
-- 基于 `ProfileService` 读取/写入 `PlayerData`
+- 基于 `ServerStorage/libs/ProfileStore.lua` 管理 `"FlipACoinPlayerData_v1"` 会话（`StartSessionAsync`、`Reconcile`、`OnLastSave`/`OnSessionEnd`）
 - 默认模板来自 `DefaultData.lua`
-- 提供读整份、读单键、改单键、离线读写
+- 提供读整份、读单键、改单键、原子 `SetPlayerDataTable`、`ConfirmReceiptSaved`、`ResetPlayerData` 与离线读写
 
 一个关键现实：
 
+- `GameConfig.IsPublished` 当前为 `false`（尚未正式上线）；未上线项目不额外维护假想历史正式玩家迁移层，保留全部现有业务字段
 - `GameConfig.isAlphaTest` 当前为 `false`
-- alpha 测试阶段如果重新打开，`DataManager` 每次玩家进服都会把已加载 profile 的 `Data` 替换为 `DefaultData` 深拷贝，确保每次进入都是初始数据
+- alpha 测试阶段如果重新打开，`DataManager` 每次玩家进服都会把已加载会话的 `Data` 替换为 `DefaultData` 深拷贝，确保每次进入都是初始数据
 - `isAlphaTest` 优先于 Studio `IsDebug`；关闭 alpha 后，Studio debug 才会继续使用 `DebugData`
 - `GameConfig.IsDebug` 当前在 Studio 下为 `true`，因为 `GameConfig.lua` 内部本地 `IsDebug = true`
-- 所以当前 Studio 测试会用 `DebugData` 覆盖已加载 profile；生产环境不走该 debug 覆盖路径
+- 所以当前 Studio 测试会用 `DebugData` 覆盖已加载会话；生产环境不走该 debug 覆盖路径
 
 当前 `DebugData` 特点：
 
 - 保持接近 `DefaultData` 的新档基线（`wins = 9`、0 Rebirth、0 Fate Shards）
 - Studio 默认 SFX 可听；特殊 Cash、Fate Shards、Rebirth 和 runData 只由 Studio QA 情景临时覆盖
 
-### 9.2.1 Studio QA 边界
+### 9.2.1 Studio QA 与回归边界
 
-- `TestSystem` 仅在 `RunService:IsStudio()` 时由 `SystemMgr` 注册，客户端只能请求预定义情景枚举。
-- 服务端会再次校验 Studio、调用玩家和情景白名单；情景先恢复完整 `DebugData`，再覆盖受控状态并走现有同步路径。
+- `TestSystem` 仅在 `RunService:IsStudio()` 时由 `SystemMgr` 注册，客户端只能请求预定义情景枚举（Fresh / Upgrade / Rebirth / Coin Spread / Multi Coin 2–5 / Perfect Five / Edge Stand / Long Session / Notification Priority）。
+- 服务端会再次校验 Studio、调用玩家（`Util.ResolveRequestingPlayer`）和情景白名单；情景先恢复完整 `DebugData`，再覆盖受控状态并走现有同步路径。
 - `Perfect Five` / `Edge Stand` 是一次性服务端强制结果，只在 Studio 由真实 `CoinFlipSystem` 结算消费；Fake Player 不读取该状态。
 - Studio 客户端入口在 `SystemMgr.Start()` 后显式初始化 QA UI；Long Session 定时调用真实服务端 `RequestFlip`，每 5 分钟保留最多 7 条样本并在 30 分钟自动停止。
+- `StudioTestBridge` 与 `SystemMgrRegression`（含 `SystemMgrRegressionClient`）同样仅在 `RunService:IsStudio()` 安装，供 Studio MCP 自动化验证框架启动、远端契约与 UI 点击；生产环境不安装。
 - QA 不新增存档字段，不接受任意数值或任意结果表，也不改变生产经济、商品和发货路径。
 
 ### 9.3 `PlayerServerClass`
@@ -870,12 +860,13 @@ Studio 中还会额外注册 `TestSystem`；生产运行时不 require、不创�
 职责：
 
 - 等待 `profileLoaded`
-- 代理 `GetOneData / SetOneData / AddOneData / GetAllData`
-- 提供少量开发聊天命令
+- 代理 `GetOneData / SetOneData / AddOneData / GetAllData / SetDataTable / ConfirmReceiptSaved`
+- 联动 `PlayerLeaderstats.Update` 并在 `PlayerRemoving` 时统一释放实例
+- 提供少量开发聊天命令（兼容 `TextChatService` 与旧 `Chatted`）
 
 当前建议：
 
-- 服务端系统不要直接到处摸 `ProfileService`
+- 服务端系统不要直接到处摸 `ProfileStore`
 - 先拿 `PlayerServerClass.GetIns(player)`
 
 ### 9.4 当前和首发主线强相关的数据键
@@ -904,6 +895,7 @@ Studio 中还会额外注册 `TestSystem`；生产运行时不 require、不创�
 - `dailyClaim`
 - `potions`
 - `equippedBuff`
+- `processedReceipts`（`ProfileStore` 商业化发货幂等记录）
 
 其中要特别记住：
 
@@ -936,12 +928,10 @@ Studio 中还会额外注册 `TestSystem`；生产运行时不 require、不创�
 
 - `src/StarterGui/Main/uiController.lua`
 
-它仍然是当前 UI 通用能力中心，负责大量：
+它已原地升级至 `docs/UI_ARCHITECTURE.md` 定义的现代 Controller 契约，同时完整保留 Flip A Coin 的 `StarterGui.Main` 视觉树与交互：
 
-- 通知
-- 按钮 hover/click 包装
-- 开关面板
-- 动画和小工具
+- 现代窗口与视图契约：`BindButton`、`RegisterView` / `UnregisterView`、`OpenWindow` / `CloseWindow`、`HasOpenWindow` / `GetOpenWindowId` / `OnWindowStateChanged`、`SetScene`、`SetPersistentVisible`、`PushOverlay` / `PopOverlay`、`SetAudioAdapter` / `SetBackpackAdapter`、`SetWindowDefaultSelection`
+- 既有主线能力：单频道优先级通知（含 `GetQaNotificationCount`）、按钮 hover/click 包装、新手引导 `MaskFrame` + ripple、`SetOneLineTip`、手柄二维导航 / 肩键切页 / 滚动跟随与 `ClosePanel` 输入上下文
 
 即使某些旧系统未启用，`uiController` 本身仍是当前活跃基础设施。
 
@@ -980,20 +970,14 @@ Studio 中还会额外注册 `TestSystem`；生产运行时不 require、不创�
 
 ### 10.3 UI 延迟初始化模式
 
-很多系统客户端入口都先创建：
+活跃系统客户端遵循 `docs/FRAMEWORK.md` §4.3（规则 43）的延迟 UI 初始化：
 
-- `local XxxUi = { pendingCalls = {} }`
-- 然后 `setmetatable(XxxUi, Types.mt)`
+- 先通过 `Types.mt` 代理缓存 `ui.lua` 加载前到达的远端同步调用（`pendingCalls`）
+- 在 `Init()` 中挂接 `localPlayer.CharacterAdded`（以及已有角色时的首次绑定），待 `StarterGui` 复制完成后再 `require(script.ui)` 并回放 `pendingCalls`
 
-含义是：
+这个模式确保：
 
-- 系统先收到同步消息也没关系
-- 真 UI 模块加载前，调用会先缓存到 `pendingCalls`
-- UI 初始化后再回放
-
-这个模式对新 agent 很重要，因为它解释了：
-
-- 为什么有些 `ui.lua` 即使很晚才 require，前面的远端同步也不会立刻丢
+- 即使远端同步早于 `StarterGui` 复制完成到达，也不会丢状态或触发死等 `WaitForChild`
 
 ### 10.4 当前哪些系统的 `ui.lua` 很轻或几乎空
 
@@ -1057,20 +1041,18 @@ Studio 中还会额外注册 `TestSystem`；生产运行时不 require、不创�
 
 ### 12.1 哪些文档今天还值得看
 
-- `README.md`
-  - 项目入口与最短启动说明
-- `docs/FRAMEWORK.md`
-  - SystemMgr 框架机制、生命周期、桥接约定和编码习惯
-- `docs/BOOTSTRAP.md`
-  - 新对话启动路由：先读什么、什么时候再读框架或项目事实
-- `docs/PROJECT_LOGIC.md`
-  - 项目事实运行地图；判断当前玩法、系统和资源事实时优先看这里
-- `docs/TASK_STATE.md`
-  - 当前 active 任务、下一步、决策、backlog 和最近约 10 条完成摘要
-- `docs/archive/`
-  - 历史完成记录、旧计划和追溯用验证细节；默认启动不读
-- `docs/RULES_SYNC.md`
-  - 共享规则同步方式；当前共享源是同级 `../CentralRules`
+- `README.md`：项目入口与 Flip A Coin 产品/运行概览
+- `AGENTS.md` / `CLAUDE.md` / `.cursor/rules/`：跨工具规则路由与 CentralRules 同步入口
+- `docs/BOOTSTRAP.md`：新对话启动路由（先读什么、按需展开哪些文档）
+- `docs/FRAMEWORK.md`（v5.4）：SystemMgr 机制、生命周期、远端契约与第 8 节唯一权威编码规范
+- `docs/UI_ARCHITECTURE.md`：UI 分层与 `uiController` 契约（含 Flip A Coin `StarterGui.Main` project-local 说明）
+- `docs/PROJECT_LOGIC.md`：项目事实运行地图；判断当前玩法、系统和资源事实时优先看这里
+- `docs/TASK_STATE.md` & `docs/tasks/`：活跃任务索引与契约（含 `TASK_TEMPLATE.md`）
+- `docs/DECISIONS.md`：长期架构与产品边界决策账本
+- `docs/MCP_TESTING.md` & `docs/ANALYTICS_GUIDE.md`：Studio MCP / Lune 测试指南与埋点接入规范
+- `docs/workflows/`：标准开发、验证、文档与 Goal 工作流
+- `docs/archive/`：历史任务归档（含 2026-12-14 归档的旧 `TASK_STATE_LEGACY_2026-12-14.md`），默认启动不读
+- `docs/RULES_SYNC.md` & `tools/framework/framework_tool.py`：共享规则同步与本地静态检查入口（共享源为同级 `../CentralRules`）
 
 ### 12.2 已删除的旧 Markdown
 
@@ -1097,40 +1079,23 @@ Studio 中还会额外注册 `TestSystem`；生产运行时不 require、不创�
 
 ## 13. 当前遗留区与非主线区域
 
-这些内容目前不要默认当成“活跃系统”：
+2026-12-14 框架升级已安全清理 11 个无运行依赖且无 Studio `Assets/` 的纯脚本旧系统目录（`BoxSystem`、`DailySystem`、`DoorSystem`、`EventSystem`、`FreeRewardSystem`、`GiftSystem`、`NPCSystem`、`SeasonSystem`、`SiteSystem`、`SpinSystem`、`TradeSystem`）以及废弃旧框架文件（`SystemMgr Fail.lua`、`BaseSystem.lua`、`ProfileService.lua`、`GAModule/`、`WeaponAttributeEngine.lua`、`WeaponAttributes.lua`、`tools/rules/Sync-Rules.ps1`）。
+
+以下 7 个未注册旧系统目录因包含 `Assets/init.meta.json` 暂保留至 Flip A Coin Studio 资产复核确认，默认不参与运行时主链路：
 
 - `BackpackSystem`
-- `BoxSystem`
-- `DailySystem`
-- `DoorSystem`
 - `DropSystem`
-- `EventSystem`
-- `FreeRewardSystem`
-- `GiftSystem`
-- `NPCSystem`
 - `PetSystem`
 - `QuestSystem`
-- `SeasonSystem`
-- `SiteSystem`
-- `SpinSystem`
-- `TradeSystem`
 - `TrailSystem`
 - `WeaponSystem`
 - `WeatherSystem`
 
-它们的状态更像：
-
-- 旧项目保留
-- 未来可复用备选
-- 或者尚未重新接入当前首发主线
-
 同样，下面这些也不是当前运行时核心：
 
-- `SystemMgr Fail.lua`
-- `BaseSystem.lua`
 - `plugin.lua`
 - `windowsSettings/`
-- `analytics.server.lua`
+- `analytics.server.lua`（GameAnalytics SDK 注释模板，待填写凭据后按需启用）
 
 ---
 
@@ -1158,6 +1123,6 @@ Studio 中还会额外注册 `TestSystem`；生产运行时不 require、不创�
 
 如果只用一句工程化的话概括当前仓库：
 
-这是一个已经用旧框架成功跑通“8 人同桌翻硬币”主链路的 Flip A Coin 项目，当前最该相信的是 `SystemMgr + PlayerSystem + TableSeatSystem + FakePlayerSystem + DecorationSystem + CoinFlipSystem + EcoSystem + PotionSystem + BuffSystem + RebirthSystem + EffectSystem + SettingSystem + AnalyticsSystem + ClientData` 这条线，其余大量目录都应先视为遗留或候选，而不是默认活跃。
+这是一个已完成 `SystemMgr` 5.4 + `ProfileStore` 现代框架升级并跑通“8 人同桌翻硬币”主链路的 Flip A Coin 项目，当前最该相信的是 `SystemMgr + PlayerSystem + TableSeatSystem + FakePlayerSystem + DecorationSystem + CoinFlipSystem + EcoSystem + PotionSystem + BuffSystem + RebirthSystem + EffectSystem + SettingSystem + AnalyticsSystem + ClientData` 这条线，其余 7 个含潜在资产的未注册目录应视为遗留待确认，而不是默认活跃。
 
 产品方向上，它应被理解为“单桌 8 人弱社交桌面运气游戏”：不要再往多桌大厅、自由走动、复杂观战面板方向扩展；首发重点是进服即坐下、面前一个强 `FLIP` 按钮、短循环升级、streak 情绪曲线、以及轻量同桌存在感。

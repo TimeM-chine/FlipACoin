@@ -19,8 +19,8 @@ local Types = require(Replicated.configs.Types)
 local IsServer = RunService:IsServer()
 local SENDER, SystemMgr
 
-local FakePlayerSystem: Types.System = {
-	whiteList = {
+local FakePlayerSystem = {
+	localOnlyMethods = {
 		"ApplyLookBehavior",
 		"CreateFakeActor",
 		"GetActiveFakeCount",
@@ -30,6 +30,10 @@ local FakePlayerSystem: Types.System = {
 		"RunDirector",
 		"StepFakeActor",
 		"UpdateFakeActorHead",
+	},
+	RemoteMethods = {
+		ClientToServer = {},
+		ServerToClient = {},
 	},
 	players = {},
 	tasks = {},

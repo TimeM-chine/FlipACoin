@@ -31,10 +31,17 @@ local LocalPlayer, ClientData
 local BuffUi = { pendingCalls = {} }
 setmetatable(BuffUi, Types.mt)
 
-local BuffSystem: Types.System = {
-	whiteList = {
+local BuffSystem = {
+	localOnlyMethods = {
 		"GetWinsBoost",
 		"GetLuckyBoost",
+	},
+	RemoteMethods = {
+		ClientToServer = {},
+		ServerToClient = {
+			"UpdateFriendBuff",
+			"AddBuff",
+		},
 	},
 	players = {},
 	tasks = {},
@@ -92,18 +99,42 @@ function BuffSystem:PlayerAdded(sender, player, args)
 				self:AddBuff(SENDER, player, { buffName = name })
 			end
 		end
-
-		self.Client:PlayerAdded(player, {
-			friendCount = self.players[player.UserId].friendCount,
-		})
 	else
-		local pendingCalls = BuffUi.pendingCalls
+		local uiLoaded = false
+		local uiLoading = false
+		local characterAdded
+		local function initUi()
+			if uiLoaded or uiLoading then
+				return
+			end
+			uiLoading = true
+			local pendingCalls = BuffUi.pendingCalls
+			local ok, err = pcall(function()
+				local loadedUi = require(script.ui)
+				loadedUi.Init()
+				local callIndex = 1
+				while callIndex <= #pendingCalls do
+					local call = pendingCalls[callIndex]
+					loadedUi[call.functionName](table.unpack(call.args))
+					callIndex += 1
+				end
+				BuffUi = loadedUi
+			end)
+			uiLoading = false
+			if not ok then
+				warn(`[BuffSystem] Client UI failed to load: {tostring(err)}`)
+				return
+			end
+			uiLoaded = true
+			if characterAdded then
+				characterAdded:Disconnect()
+				characterAdded = nil
+			end
+		end
 
-		BuffUi = require(script.ui)
-		BuffUi.Init()
-
-		for _, call in ipairs(pendingCalls) do
-			BuffUi[call.functionName](table.unpack(call.args))
+		characterAdded = player.CharacterAdded:Connect(initUi)
+		if player.Character then
+			initUi()
 		end
 	end
 end
@@ -196,7 +227,9 @@ function BuffSystem:AddBuff(sender, player, args)
 			potionId = args.potionId,
 		})
 	else
-		ClientData:SetOneData(dataKey.equippedBuff, args.equippedBuff)
+		ClientData:ApplyPatch({
+			[dataKey.equippedBuff] = args.equippedBuff,
+		})
 		BuffUi.AddBuff(args)
 	end
 end

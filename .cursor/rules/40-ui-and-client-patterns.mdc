@@ -1,4 +1,4 @@
-﻿---
+---
 description: Generic UI and client interaction rules
 globs:
   - "src/StarterGui/**/*.lua"
@@ -9,38 +9,22 @@ alwaysApply: false
 
 # UI And Client Patterns
 
-## UI interactions
+Canonical authority: `docs/FRAMEWORK.md` §8.6 (rules 24–28), §8.12 (rule 43), and `docs/UI_ARCHITECTURE.md`; this file is a compressed subset.
 
-- Use `uiController` helper utilities for button interactions when available.
-- Reuse existing controller or helper patterns instead of creating parallel button or notification systems.
-- Do not manually duplicate button hover, click, or cleanup behavior if the framework already provides it.
+## UI interactions and split
 
-## Layout
+- Route button hover, click, scale, sound, and cleanup through `uiController` rather than connecting raw input events or building parallel notification/button helpers (`docs/UI_ARCHITECTURE.md` Button Contract; `docs/FRAMEWORK.md` §8.6 rule 24).
+- Keep `init.lua` on bridge/lifecycle wiring and `ui.lua` on client rendering; load UI per `10-luau-style.mdc` New systems (never via a `loadXxxUi` helper callable from `Init` or presentation; early display calls hit the `Types.mt` proxy — `docs/FRAMEWORK.md` §8.12 rule 43).
 
-- Do not build editable UI layout or style structure with runtime `Instance.new`; use MCP/Studio to create the prefab and keep code focused on binding, visibility, and data updates.
-- Keep UI behavior consistent with the repository's established screen and HUD structure.
-- For new Studio/MCP-authored UI, use scale-based `Size` and `Position` for screen panels, HUD bars, cards, buttons, rows, icons, and text regions. Keep `Size`/`Position` offsets at `0` unless fixed-pixel behavior is intentional and documented.
-- Do not leave screen-level UI such as `RightBar`, HUD panels, or popup frames sized/positioned with 1920x1080 pixel offsets. Convert design pixels to scale ratios from the intended baseline and verify on multiple device sizes.
-- Use `TextScaled` when the repository already relies on it for responsive text in UI-heavy flows.
+## Layout (`docs/FRAMEWORK.md` §8.6 rule 26)
 
-## Templates for repeated UI
+- Author editable UI prefabs in Studio/MCP (see `05-assets-studio-rojo.mdc` / rule 27) using scale-based `Size` and `Position` (`Offset = 0` unless fixed-pixel sizing is intentional and documented). Never leave screen-level HUD bars, panels, or popups on 1920x1080 pixel offsets; convert to scale ratios and verify across device sizes.
+- Lock aspect ratios on square elements (icons, square buttons, badges, close buttons, avatar frames) with `SizeConstraint = RelativeYY` / `RelativeXX` or a `UIAspectRatioConstraint`; preserve intended proportions on non-square art.
+- Keep `TextWrapped = true` on scaled text (`TextWrapped = false` after `TextScaled = true` disables scaling in Studio).
+- Center an axis with both `AnchorPoint` and `Position` at `0.5`.
+- Default `UIStroke.StrokeSizingMode` to `ScaledSize`, converting fixed-pixel thickness against the parent's shorter dimension and checking weight across screen sizes.
 
-- For repeated UI content such as `ScrollingFrame` or grid/list entries with the same structure, author one hidden `Template` / `ItemTemplate` under the container in Studio.
-- Runtime code should `Clone` that template, bind data, set visibility/layout order, and clean old clones. Do not rebuild repeated card/row styling with runtime `Instance.new`.
-## System UI split
+## Templates and scheduled tasks
 
-- Let entry modules handle bridge and lifecycle wiring.
-- Let UI-focused modules handle client rendering and local interactions.
-
-## Client guidance
-
-- Extend the repository's existing UI flow before introducing a new client architecture.
-- If using MCP tools to generate or edit UI, follow the same scale/layout and helper-usage rules.
-- Test UI on multiple screen sizes and input types when the feature affects layout or interaction.
-
-## Scheduled tasks and loops
-
-- Prefer the framework's scheduling utility over ad hoc `while true do task.wait()` loops when such a scheduler exists.
-- If the repository uses something like `ScheduleModule`, use it for periodic work and keep a cancellation path when needed.
-
-
+- Use a `ScrollingFrame` when variable cell counts can overflow, arrange repeated items/sections with `UIListLayout` / `UIGridLayout` and `LayoutOrder`, and keep one Studio-authored `Template` / `ItemTemplate` hidden (`Visible = false` in Studio and initialization) for runtime `Clone`, binding, and cleanup — verifying canvas/automatic sizing and the last scrollable item after changes (`docs/FRAMEWORK.md` §8.6 rule 28).
+- Prefer `ScheduleModule.AddSchedule` over ad hoc `while true do task.wait()` loops for periodic work, keeping `scheduleId` when cancellation is needed (`docs/FRAMEWORK.md` §8.6 rule 25).

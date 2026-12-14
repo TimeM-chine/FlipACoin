@@ -5,6 +5,7 @@ local RunService = game:GetService("RunService")
 
 ---- requires ----
 local Types = require(Replicated.configs.Types)
+local Util = require(Replicated.modules.Util)
 
 ---- common variables ----
 local IsServer = RunService:IsServer()
@@ -18,15 +19,15 @@ local AnalyticsRateLimitPerPlayer = 20
 local AnalyticsRateLimitSafetyMultiplier = 0.8
 
 ---- server variables ----
-local AnalyticsService
+local AnalyticsQueue
 local ScheduleModule
 
 ---- client variables ----
 local UserInputService
 local WorkspaceService
 
-local AnalyticsSystem: Types.System = {
-	whiteList = {
+local AnalyticsSystem = {
+	localOnlyMethods = {
 		"LogSeatAssigned",
 		"LogCoinFlipResolved",
 		"LogRunUpgradePurchased",
@@ -47,8 +48,6 @@ local AnalyticsSystem: Types.System = {
 		"LogEdgeStand",
 		"LogRebirth",
 		"LogRebirthUpgradePurchased",
-		"PlayerAdded",
-		"PlayerRemoving",
 		"_BuildFields",
 		"_BuildCustomEventKey",
 		"_AccountAgeBand",
@@ -76,6 +75,13 @@ local AnalyticsSystem: Types.System = {
 		"_StringField",
 		"_ViewportBandField",
 	},
+	RemoteMethods = {
+		ClientToServer = {
+			"ReportDeviceProfile",
+			"ReportPurchaseFunnel",
+		},
+		ServerToClient = {},
+	},
 	players = {},
 	pendingCustomEvents = {},
 	pendingCustomEventOrder = {},
@@ -86,7 +92,7 @@ AnalyticsSystem.__index = AnalyticsSystem
 
 if IsServer then
 	AnalyticsSystem.Client = setmetatable({}, AnalyticsSystem)
-	AnalyticsService = game:GetService("AnalyticsService")
+	AnalyticsQueue = require(game:GetService("ServerStorage").modules.AnalyticsQueue)
 	ScheduleModule = require(Replicated.modules.ScheduleModule)
 else
 	AnalyticsSystem.Server = setmetatable({}, AnalyticsSystem)
@@ -117,6 +123,17 @@ function AnalyticsSystem:Init()
 				self:_FlushCustomEvents(nil, math.huge)
 			end)
 		end
+	end
+end
+
+function AnalyticsSystem:PlayerAdded(sender, player, args)
+	if IsServer then
+		if not self:_CanLog(sender, player) then
+			return
+		end
+
+		local session = self:_EnsureSession(player)
+		self:_LogCustomEvent(player, "coinflip_session_start", 1, self:_BuildFields("join", self:_AccountAgeBand(player.AccountAge)))
 	else
 		task.defer(function()
 			self:_ReportLocalDeviceProfile()
@@ -124,24 +141,16 @@ function AnalyticsSystem:Init()
 	end
 end
 
-function AnalyticsSystem:PlayerAdded(sender, player, args)
-	if not self:_CanLog(sender, player) then
-		return
-	end
-
-	local session = self:_EnsureSession(player)
-	self:_LogCustomEvent(player, "coinflip_session_start", 1, self:_BuildFields("join", self:_AccountAgeBand(player.AccountAge)))
-end
-
 function AnalyticsSystem:ReportDeviceProfile(sender, player, args)
 	if not IsServer then
 		return
 	end
 
-	player = player or sender
-	if sender ~= player or not player:IsDescendantOf(Players) or typeof(args) ~= "table" then
+	local requestingPlayer = Util.ResolveRequestingPlayer(sender, player)
+	if not requestingPlayer or not Util.IsPlayerActive(requestingPlayer) or typeof(args) ~= "table" then
 		return
 	end
+	player = requestingPlayer
 
 	local deviceClass = self:_DeviceClassField(args.deviceClass)
 	local viewportBand = self:_ViewportBandField(args.viewportBand)
@@ -166,10 +175,11 @@ function AnalyticsSystem:ReportPurchaseFunnel(sender, player, args)
 		return
 	end
 
-	player = player or sender
-	if sender ~= player or not player:IsDescendantOf(Players) or typeof(args) ~= "table" then
+	local requestingPlayer = Util.ResolveRequestingPlayer(sender, player)
+	if not requestingPlayer or not Util.IsPlayerActive(requestingPlayer) or typeof(args) ~= "table" then
 		return
 	end
+	player = requestingPlayer
 	local stage = args.stage
 	local purchaseType = args.purchaseType
 	local storeId = args.storeId
@@ -647,7 +657,7 @@ function AnalyticsSystem:_EnsureSession(player)
 end
 
 function AnalyticsSystem:_FlushCustomEvents(targetPlayer, limit)
-	if not AnalyticsService then
+	if not AnalyticsQueue then
 		return 0
 	end
 
@@ -766,7 +776,7 @@ function AnalyticsSystem:_LogCustomEvent(player, eventName, value, fields)
 	if RunService:IsStudio() then
 		return
 	end
-	if not AnalyticsService then
+	if not AnalyticsQueue then
 		return
 	end
 	if not player then
@@ -869,12 +879,7 @@ function AnalyticsSystem:_StringField(value)
 end
 
 function AnalyticsSystem:_SendCustomEvent(player, eventName, value, fields)
-	local success, result = pcall(function()
-		AnalyticsService:LogCustomEvent(player, eventName, self:_ClampEventValue(value), fields)
-	end)
-	if not success then
-		warn(`[AnalyticsSystem] Failed to log {eventName}: {result}`)
-	end
+	AnalyticsQueue.LogCustomEventDirect(player, eventName, self:_ClampEventValue(value), fields)
 end
 
 ---- [[ Client Only ]] ----

@@ -17,7 +17,9 @@ local UserInputService = game:GetService("UserInputService")
 
 ---- requires ----
 local Presets = require(script.Presets)
+local RateLimit = require(Replicated.modules.RateLimit)
 local Types = require(Replicated.configs.Types)
+local Util = require(Replicated.modules.Util)
 
 ---- common variables ----
 local IsServer = RunService:IsServer()
@@ -49,17 +51,26 @@ local CoinVisualBaseRot = CFrame.Angles(0, 0, math.rad(90))
 ---- [[ UI ]] ----
 local PlayerGui, Main, uiController
 
-local EffectSystem: Types.System = {
-	whiteList = {
+local EffectSystem = {
+	localOnlyMethods = {
 		"PlayInsideEffects",
 		"ToggleInsideEffects",
 		"PlayCoinFlipVisual",
-		"PlayStreakMilestone",
 		"RefreshPersistentSeatCoins",
-		"PlayerRemoving",
 		"GetQaActiveCoinCount",
 	},
+	RemoteMethods = {
+		ClientToServer = {
+			"RequestTableReaction",
+		},
+		ServerToClient = {
+			"PlayEffects",
+			"PlayTableReaction",
+			"PlayStreakMilestone",
+		},
+	},
 	players = {},
+	tasks = {},
 	IsLoaded = false,
 }
 EffectSystem.__index = EffectSystem
@@ -168,21 +179,20 @@ end
 
 function EffectSystem:RequestTableReaction(sender, player, args)
 	if IsServer then
-		player = player or sender
-		if sender ~= player or not player or not player:IsA("Player") or not player:IsDescendantOf(Players) then
+		local requestingPlayer = Util.ResolveRequestingPlayer(sender, player)
+		if not requestingPlayer or not Util.IsPlayerActive(requestingPlayer) then
 			return
 		end
+		player = requestingPlayer
 
 		local seatId = SystemMgr.systems.TableSeatSystem:GetPlayerSeatId(player)
 		if not seatId then
 			return
 		end
 
-		local now = os.clock()
-		if now - (tableReactionCooldowns[player.UserId] or 0) < SceneInteractionConfig.TableReactionCooldown then
+		if not RateLimit.TryConsume(tableReactionCooldowns, player.UserId, SceneInteractionConfig.TableReactionCooldown) then
 			return
 		end
-		tableReactionCooldowns[player.UserId] = now
 
 		self.AllClients:PlayTableReaction({
 			unreliable = true,

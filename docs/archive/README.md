@@ -1,20 +1,18 @@
-# Archive
+# Docs Archive
 
-本目录存放已经完成、过期或只在历史追溯时需要的文档内容。
+历史记录：供参考、但不应进入默认启动路径的项目笔记。
 
-这些文件不是当前运行事实来源：
+存放旧的任务状态条目、审计、计划、调查与迁移记录。归档任务契约放在 `docs/archive/tasks/`。
 
-- 当前项目事实看 `docs/PROJECT_LOGIC.md`
-- 当前任务、待验证项和 backlog 看 `docs/TASK_STATE.md`
-- 框架机制看 `docs/FRAMEWORK.md`
-- 启动阅读路线看 `docs/BOOTSTRAP.md`
+归档只并入，不重写：`TASK_TEMPLATE.md` 要求分配新编号前同时检查 `docs/tasks/` 与 `docs/archive/tasks/`，避免复用已归档的编号。
 
-## Files
+## 历史任务状态归档
 
-- `TASK_STATE_DONE_2026-06-17_TO_2026-07-11.md`：2026-07-11 重置 live task board 前的首发准备状态摘要，覆盖 2026-06-17 到 2026-07-11。
-- `TASK_STATE_DONE_2026-06-02_TO_2026-06-04.md`：从旧 `TASK_STATE.md` 的 `Recent Done` 压缩出来的已完成历史摘要，覆盖 2026-06-02 到 2026-06-04。
-- `TASK_STATE_DONE_2026-06-05.md`：从旧 `TASK_STATE.md` 的 `Recent Done` 压缩出来的已完成历史摘要，覆盖 2026-06-05。
-- `TASK_STATE_DONE_2026-06-13.md`：从旧 `TASK_STATE.md` 的 `Recent Done` 压缩出来的已完成历史摘要，覆盖 2026-06-13。
-- `TASK_STATE_DONE_2026-06-14.md`：从旧 `TASK_STATE.md` 的 `Recent Done` 压缩出来的已完成历史摘要，覆盖 2026-06-14。
-- `TASK_STATE_DONE_2026-06-15.md`：从旧 `TASK_STATE.md` 的 `Recent Done` 压缩出来的已完成历史摘要，覆盖 2026-06-15。
-- `TASK_STATE_DONE_2026-05_TO_2026-06-01.md`：从旧 `TASK_STATE.md` 压缩出来的已完成历史摘要，覆盖 2026-05-01 到 2026-06-01。
+- `TASK_STATE_LEGACY_2026-12-14.md`：2026-12-14 框架现代化迁移前的完整旧 `TASK_STATE.md`（保留当时 `Active`「发布闭环与可复现 QA」的原始状态与未完成项）。
+- `TASK_STATE_DONE_2026-06-17_TO_2026-07-11.md`
+- `TASK_STATE_DONE_2026-06-15.md`
+- `TASK_STATE_DONE_2026-06-14.md`
+- `TASK_STATE_DONE_2026-06-13.md`
+- `TASK_STATE_DONE_2026-06-05.md`
+- `TASK_STATE_DONE_2026-06-02_TO_2026-06-04.md`
+- `TASK_STATE_DONE_2026-05_TO_2026-06-01.md`

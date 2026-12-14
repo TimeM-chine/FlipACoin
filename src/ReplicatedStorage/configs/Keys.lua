@@ -69,6 +69,7 @@ Keys.DataKey = {
 	runData = "runData",
 	---- game pass ----
 	gamePasses = "gamePasses",
+	processedReceipts = "processedReceipts",
 }
 
 Keys.PetOperations = {

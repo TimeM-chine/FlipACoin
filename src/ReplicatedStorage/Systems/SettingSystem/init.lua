@@ -15,6 +15,7 @@ local RunService = game:GetService("RunService")
 local SettingPresets = require(script.Presets)
 local Types = require(Replicated.configs.Types)
 local Keys = require(Replicated.configs.Keys)
+local Util = require(Replicated.modules.Util)
 
 ---- common variables ----
 local IsServer = RunService:IsServer()
@@ -24,12 +25,23 @@ local SENDER, SystemMgr
 local PlayerServerClass
 
 ---- client variables ----
-local LocalPlayer, ClientData, SettingUi
+local LocalPlayer, ClientData
+local SettingUi: any = { pendingCalls = {} }
+setmetatable(SettingUi, Types.mt)
 
-local SettingSystem: Types.System = {
-	whiteList = {
+local SettingSystem = {
+	localOnlyMethods = {
 		"GetSettingValue",
 		"GetParticleRateFactor",
+	},
+	RemoteMethods = {
+		ClientToServer = {
+			"ChangeSetting",
+		},
+		ServerToClient = {
+			"ChangeSetting",
+			"SyncSettings",
+		},
 	},
 	players = {},
 	tasks = {},
@@ -62,11 +74,14 @@ end
 
 function SettingSystem:PlayerAdded(sender, player, args)
 	if IsServer then
-		if sender ~= SENDER then
+		if sender ~= SENDER or not Util.IsPlayerActive(player) then
 			return
 		end
 
 		local playerIns = PlayerServerClass.GetIns(player)
+		if not playerIns then
+			return
+		end
 		local settingsData = playerIns:GetOneData(Keys.DataKey.settingsData)
 		for key, value in SettingPresets.Default do
 			if settingsData[key] == nil then
@@ -78,19 +93,70 @@ function SettingSystem:PlayerAdded(sender, player, args)
 			player:SetAttribute("trade", settingsData.trade)
 		end
 
-		self.Client:PlayerAdded(player, { settingsData = settingsData })
+		self.Client:SyncSettings(player, { settingsData = settingsData })
 	else
-		ClientData:SetOneData(Keys.DataKey.settingsData, args.settingsData)
-		SettingUi = require(script.ui)
-		SettingUi.Init()
+		local uiLoaded = false
+		local uiLoading = false
+		local characterAdded
+		local function initUi()
+			if uiLoaded or uiLoading then
+				return
+			end
+			uiLoading = true
+			local pendingCalls = SettingUi.pendingCalls
+			local ok, err = pcall(function()
+				local loadedUi = require(script.ui)
+				loadedUi.Init()
+				local callIndex = 1
+				while callIndex <= #pendingCalls do
+					local call = pendingCalls[callIndex]
+					loadedUi[call.functionName](table.unpack(call.args))
+					callIndex += 1
+				end
+				SettingUi = loadedUi
+			end)
+			uiLoading = false
+			if not ok then
+				warn(`[SettingSystem] Client UI failed to load: {tostring(err)}`)
+				return
+			end
+			uiLoaded = true
+			if characterAdded then
+				characterAdded:Disconnect()
+				characterAdded = nil
+			end
+		end
+
+		characterAdded = player.CharacterAdded:Connect(initUi)
+		if player.Character then
+			initUi()
+		end
+	end
+end
+
+function SettingSystem:SyncSettings(sender, player, args)
+	if IsServer then
+		return
+	end
+	if type(args) == "table" and type(args.settingsData) == "table" then
+		ClientData:ApplyPatch({
+			[Keys.DataKey.settingsData] = args.settingsData,
+		})
 	end
 end
 
 function SettingSystem:ChangeSetting(sender, player, args)
 	if IsServer then
-		player = player or sender
+		local requestingPlayer = Util.ResolveRequestingPlayer(sender, player)
+		if not requestingPlayer or not Util.IsPlayerActive(requestingPlayer) or type(args) ~= "table" then
+			return
+		end
+		player = requestingPlayer
 
 		local settingName = args.settingName
+		if type(settingName) ~= "string" then
+			return
+		end
 		local value = args.value
 
 		if settingName == "trade" then
@@ -98,6 +164,9 @@ function SettingSystem:ChangeSetting(sender, player, args)
 		end
 
 		local playerIns = PlayerServerClass.GetIns(player)
+		if not playerIns then
+			return
+		end
 		local settingsData = playerIns:GetOneData(Keys.DataKey.settingsData)
 
 		settingsData[settingName] = value
@@ -109,7 +178,9 @@ function SettingSystem:ChangeSetting(sender, player, args)
 		}
 		self.Client:ChangeSetting(player, args)
 	else
-		ClientData:SetOneData(Keys.DataKey.settingsData, args.settingsData)
+		ClientData:ApplyPatch({
+			[Keys.DataKey.settingsData] = args.settingsData,
+		})
 		SettingUi.ChangeSetting(args)
 	end
 end

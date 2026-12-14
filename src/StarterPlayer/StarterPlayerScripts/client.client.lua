@@ -1,10 +1,15 @@
 local Replicated = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+
 local SystemMgr = require(Replicated.Systems.SystemMgr)
 local FirstPersonCamera = require(script.Parent:WaitForChild("Modules"):WaitForChild("FirstPersonCamera"))
 
 FirstPersonCamera.Start()
-SystemMgr.Start()
+
+local startSuccess, startError = SystemMgr.Start()
+assert(startSuccess, startError)
+
 if RunService:IsStudio() then
-	require(Replicated.Systems.TestSystem.ui).Init()
+	local StudioTestBridge = require(Replicated.Systems.StudioTestBridge)
+	StudioTestBridge.Install()
 end

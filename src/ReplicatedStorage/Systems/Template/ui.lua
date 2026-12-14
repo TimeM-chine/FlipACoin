@@ -13,8 +13,8 @@ local Util = require(Replicated.modules.Util)
 ---- ui variables ----
 local LocalPlayer = Players.LocalPlayer
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
-local Main = PlayerGui:WaitForChild("Main")
-local uiController = require(Main:WaitForChild("uiController"))
+local uiContainer = PlayerGui:FindFirstChild("UIRuntime") or PlayerGui:WaitForChild("Main")
+local uiController = require(uiContainer:WaitForChild("uiController"))
 
 ---- logic variables ----
 

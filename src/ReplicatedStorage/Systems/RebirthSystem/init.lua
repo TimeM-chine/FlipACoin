@@ -15,6 +15,7 @@ local RunService = game:GetService("RunService")
 local RebirthPresets = require(script.Presets)
 local Types = require(Replicated.configs.Types)
 local Keys = require(Replicated.configs.Keys)
+local Util = require(Replicated.modules.Util)
 
 ---- common variables ----
 local IsServer = RunService:IsServer()
@@ -27,11 +28,25 @@ local PlayerServerClass
 ---- client variables ----
 local LocalPlayer, ClientData, RebirthUi, EcoUi, DailyUi, SpinUi, GiftUi
 
-local RebirthSystem: Types.System = {
-	whiteList = {
+local RebirthSystem = {
+	localOnlyMethods = {
 		"GetRebirthState",
 		"ApplyRunBaseline",
 		"BuildRunBaseline",
+		"OpenGuideRebirth",
+		"GetRebirthBoost",
+		"Rebirth",
+	},
+	RemoteMethods = {
+		ClientToServer = {
+			"ReportGrowthPanelOpened",
+			"RequestRebirth",
+			"RequestRebirthUpgrade",
+			"TryRebirth",
+		},
+		ServerToClient = {
+			"SyncRebirthState",
+		},
 	},
 	players = {},
 	tasks = {},
@@ -66,24 +81,50 @@ end
 
 function RebirthSystem:PlayerAdded(sender, player, args)
 	if IsServer then
-		if sender ~= SENDER then
+		if sender ~= SENDER or not Util.IsPlayerActive(player) then
 			return
 		end
 
-		self.Client:PlayerAdded(player, {
+		self.Client:SyncRebirthState(player, {
 			rebirthState = self:GetRebirthState(SENDER, player),
 		})
 	else
-		local pendingCalls = RebirthUi.pendingCalls
-
-		RebirthUi = require(script.ui)
-		RebirthUi.Init()
-
-		for _, call in ipairs(pendingCalls) do
-			RebirthUi[call.functionName](table.unpack(call.args))
+		local uiLoaded = false
+		local uiLoading = false
+		local characterAdded
+		local function initUi()
+			if uiLoaded or uiLoading then
+				return
+			end
+			uiLoading = true
+			local pendingCalls = RebirthUi.pendingCalls
+			local ok, err = pcall(function()
+				local loadedUi = require(script.ui)
+				loadedUi.Init()
+				local callIndex = 1
+				while callIndex <= #pendingCalls do
+					local call = pendingCalls[callIndex]
+					loadedUi[call.functionName](table.unpack(call.args))
+					callIndex += 1
+				end
+				RebirthUi = loadedUi
+			end)
+			uiLoading = false
+			if not ok then
+				warn(`[RebirthSystem] Client UI failed to load: {tostring(err)}`)
+				return
+			end
+			uiLoaded = true
+			if characterAdded then
+				characterAdded:Disconnect()
+				characterAdded = nil
+			end
 		end
 
-		RebirthUi.SyncRebirthState(args)
+		characterAdded = player.CharacterAdded:Connect(initUi)
+		if player.Character then
+			initUi()
+		end
 	end
 end
 
@@ -244,10 +285,11 @@ function RebirthSystem:ReportGrowthPanelOpened(sender, player, args)
 		return
 	end
 
-	player = player or sender
-	if sender ~= player or not player:IsDescendantOf(Players) or typeof(args) ~= "table" then
+	local requestingPlayer = Util.ResolveRequestingPlayer(sender, player)
+	if not requestingPlayer or not Util.IsPlayerActive(requestingPlayer) or typeof(args) ~= "table" then
 		return
 	end
+	player = requestingPlayer
 	if args.panel ~= "Rebirth" then
 		return
 	end
@@ -261,10 +303,11 @@ end
 
 function RebirthSystem:RequestRebirth(sender, player)
 	if IsServer then
-		player = player or sender
-		if sender ~= SENDER and sender ~= player then
+		local requestingPlayer = Util.ResolveRequestingPlayer(sender, player)
+		if not requestingPlayer or not Util.IsPlayerActive(requestingPlayer) then
 			return
 		end
+		player = requestingPlayer
 
 		local playerIns = PlayerServerClass.GetIns(player)
 		if not playerIns then
@@ -313,10 +356,11 @@ end
 
 function RebirthSystem:RequestRebirthUpgrade(sender, player, args)
 	if IsServer then
-		player = player or sender
-		if sender ~= SENDER and sender ~= player then
+		local requestingPlayer = Util.ResolveRequestingPlayer(sender, player)
+		if not requestingPlayer or not Util.IsPlayerActive(requestingPlayer) then
 			return
 		end
+		player = requestingPlayer
 		if typeof(args) ~= "table" or typeof(args.upgradeKey) ~= "string" then
 			return
 		end
@@ -382,10 +426,12 @@ function RebirthSystem:SyncRebirthState(sender, player, args)
 
 	local rebirthState = args and args.rebirthState
 	if rebirthState then
-		ClientData:SetOneData("rebirthState", rebirthState)
-		ClientData:SetOneData(dataKey.rebirth, rebirthState.rebirth)
-		ClientData:SetOneData(dataKey.fateShards, rebirthState.fateShards)
-		ClientData:SetOneData(dataKey.rebirthTree, rebirthState.rebirthTree)
+		ClientData:ApplyPatch({
+			rebirthState = rebirthState,
+			[dataKey.rebirth] = rebirthState.rebirth,
+			[dataKey.fateShards] = rebirthState.fateShards,
+			[dataKey.rebirthTree] = rebirthState.rebirthTree,
+		})
 	end
 
 	RebirthUi.SyncRebirthState(args)

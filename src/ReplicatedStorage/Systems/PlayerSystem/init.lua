@@ -27,23 +27,29 @@ local ScheduleModule = require(Replicated.modules.ScheduleModule)
 local IsServer = RunService:IsServer()
 local SENDER, SystemMgr
 local dataKey = Keys.DataKey
-local playerState = Keys.PlayerState
 
 ---- server variables ----
-local PlayerServerClass, AnalyticsService
+local PlayerServerClass, PlayerLeaderstats, AnalyticsQueue
 
 ---- client variables ----
 local LocalPlayer, ClientData
 
 ---- [[ UI ]] ----
-local PlayerUi = { pendingCalls = {} }
+local PlayerUi: any = { pendingCalls = {} }
 setmetatable(PlayerUi, Types.mt)
 
-local PlayerSystem: Types.System = {
-	whiteList = {
-		"GetPlayerData",
+local PlayerSystem = {
+	localOnlyMethods = {
 		"UpdateLeaderStats",
 		"UpdatePlayerHeadGui",
+		"InitData",
+	},
+	RemoteMethods = {
+		ClientToServer = {},
+		ServerToClient = {
+			"InitializePlayer",
+			"AddExp",
+		},
 	},
 	players = {},
 	tasks = {},
@@ -56,10 +62,12 @@ if IsServer then
 	PlayerSystem.AllClients = setmetatable({}, PlayerSystem)
 	local ServerStorage = game:GetService("ServerStorage")
 	PlayerServerClass = require(ServerStorage.classes.PlayerServerClass)
-	AnalyticsService = game:GetService("AnalyticsService")
+	PlayerLeaderstats = require(ServerStorage.modules.PlayerLeaderstats)
+	AnalyticsQueue = require(ServerStorage.modules.AnalyticsQueue)
 else
 	PlayerSystem.Server = setmetatable({}, PlayerSystem)
 	LocalPlayer = Players.LocalPlayer
+	ClientData = require(Replicated.Systems.ClientData)
 end
 
 function GetSystemMgr()
@@ -76,7 +84,7 @@ end
 
 function PlayerSystem:PlayerAdded(sender, player, args)
 	if IsServer then
-		if sender ~= SENDER then
+		if sender ~= SENDER or not Util.IsPlayerActive(player) then
 			return
 		end
 
@@ -94,38 +102,71 @@ function PlayerSystem:PlayerAdded(sender, player, args)
 			playerIns:SetOneData(dataKey.createTime, os.time())
 			self:InitData(player)
 		end
-		if not RunService:IsStudio() then
-			AnalyticsService:LogOnboardingFunnelStepEvent(player, 1, "login")
-		end
+		AnalyticsQueue.LogOnboardingStepDirect(player, 1, 1, "login")
 
-		-- CreateTimer(player)
-		CreateLeaderStats(player)
-		args = {
+		PlayerLeaderstats.Create(player, playerIns:GetAllData())
+		self:InitializePlayer(SENDER, player, {
 			data = playerIns:GetAllData(),
-		}
-
-		self.Client:PlayerAdded(player, args)
+		})
 	else
-		ClientData = require(Replicated.Systems.ClientData)
-		ClientData.InitData(args.data)
-
-		local pendingCalls = PlayerUi.pendingCalls
-
-		PlayerUi = require(script.ui)
-		PlayerUi.Init()
-
-		for _, call in ipairs(pendingCalls) do
-			PlayerUi[call.functionName](table.unpack(call.args))
+		if player ~= LocalPlayer then
+			return
 		end
-		-- local Character = LocalPlayer.Character or LocalPlayer.CharacterAdded:Wait()
-		-- local animator: Animator = Character:WaitForChild("Humanoid"):WaitForChild("Animator")
-		-- ScheduleModule.AddSchedule(5, function()
-		-- 	warn("-------------------")
-		-- 	local tracks = animator:GetPlayingAnimationTracks()
-		-- 	for _, track in tracks do
-		-- 		print(track, track.Animation.AnimationId, track.Priority)
-		-- 	end
-		-- end)
+		local uiLoaded = false
+		local uiLoading = false
+		local characterAdded
+		local function initUi()
+			if uiLoaded or uiLoading then
+				return
+			end
+			uiLoading = true
+			local pendingCalls = PlayerUi.pendingCalls
+			local ok, err = pcall(function()
+				local loadedUi = require(script.ui)
+				loadedUi.Init()
+				local callIndex = 1
+				while callIndex <= #pendingCalls do
+					local call = pendingCalls[callIndex]
+					loadedUi[call.functionName](table.unpack(call.args))
+					callIndex += 1
+				end
+				PlayerUi = loadedUi
+			end)
+			uiLoading = false
+			if not ok then
+				warn(`[PlayerSystem] Client UI failed to load: {tostring(err)}`)
+				return
+			end
+			uiLoaded = true
+			if characterAdded then
+				characterAdded:Disconnect()
+				characterAdded = nil
+			end
+		end
+
+		characterAdded = player.CharacterAdded:Connect(initUi)
+		if player.Character then
+			initUi()
+		end
+	end
+end
+
+function PlayerSystem:InitializePlayer(sender, player, args)
+	if IsServer then
+		if sender ~= SENDER or not Util.IsPlayerActive(player) or type(args) ~= "table" then
+			return
+		end
+		self.Client:InitializePlayer(player, args)
+	else
+		if type(args) ~= "table" or type(args.data) ~= "table" then
+			return
+		end
+		if ClientData.IsInitialized() then
+			ClientData:ApplyPatch(args.data)
+			return
+		end
+		ClientData.InitData(args.data)
+		GetSystemMgr().RunClientPlayerAdded(LocalPlayer, args)
 	end
 end
 
@@ -180,88 +221,28 @@ function PlayerSystem:AddExp(sender, player, args)
 
 		return payload
 	else
-		ClientData = ClientData or require(Replicated.Systems.ClientData)
-		ClientData:SetOneData(dataKey.exp, args.exp)
-		ClientData:SetOneData(dataKey.level, args.level)
+		ClientData:ApplyPatch({
+			[dataKey.exp] = args.exp,
+			[dataKey.level] = args.level,
+		})
 		if PlayerUi.AddExp then
 			PlayerUi.AddExp(args)
 		end
 	end
 end
 
------------[[ change attributes ]]-----------
-
-function PlayerSystem:Rebirth(sender, player, args)
-	if IsServer then
-		if sender ~= SENDER then
-			return
-		end
-		local playerIns = PlayerServerClass.GetIns(player)
-		playerIns:SetOneData(dataKey.power, 1)
-		args = {
-			reason = "rebirth",
-			power = 1,
-		}
-
-		local leaderStats = player:FindFirstChild("leaderstats")
-		if leaderStats then
-			leaderStats:FindFirstChild("Rebirth").Value = playerIns:GetOneData(dataKey.rebirth)
-		end
-
-		if
-			player.Character
-			and player.Character:FindFirstChild("Head")
-			and player.Character:FindFirstChild("Head"):FindFirstChild("OnPlayerHead")
-		then
-			local headGui = player.Character:FindFirstChild("Head"):FindFirstChild("OnPlayerHead")
-			headGui.name.Text = `{player.DisplayName} Lv.{playerIns:GetOneData(dataKey.rebirth)}`
-			headGui.power.Text = "Power: 1"
-		end
-
-		self.Client:Rebirth(player, args)
-	else
-		ClientData:SetOneData(dataKey.power, args.power)
-		PlayerUi.AddPower(args)
-	end
-end
-
 ---- [[ common ]] ----
 
 ---- [[ server ]] ----
--- function CreateTimer(player)
--- 	local timer = Instance.new("NumberValue")
--- 	timer.Name = "timer"
--- 	timer.Parent = player
--- 	task.spawn(function()
--- 		while task.wait(1) do
--- 			if not player:IsDescendantOf(Players) then
--- 				break
--- 			end
--- 			timer.Value += 1
--- 		end
--- 	end)
--- end
-
-function CreateLeaderStats(player)
-	local playerIns = PlayerServerClass.GetIns(player)
-	local leaderStats = Instance.new("Folder")
-	leaderStats.Name = "leaderstats"
-	leaderStats.Parent = player
-
-	local wins = Instance.new("IntValue")
-	wins.Name = "Cash"
-	wins.Value = playerIns:GetOneData(dataKey.wins)
-	wins.Parent = leaderStats
-end
 
 function PlayerSystem:UpdateLeaderStats(player)
-	local leaderStats = player:FindFirstChild("leaderstats")
-	if not leaderStats then
+	local playerIns = PlayerServerClass.GetIns(player)
+	if not playerIns then
 		return
 	end
-
-	local playerIns = PlayerServerClass.GetIns(player)
-	leaderStats:FindFirstChild("Cash").Value = playerIns:GetOneData(dataKey.wins)
+	PlayerLeaderstats.Update(player, {
+		[dataKey.wins] = playerIns:GetOneData(dataKey.wins),
+	})
 end
 
 function PlayerSystem:UpdatePlayerHeadGui(player: Player)
@@ -312,7 +293,6 @@ function PlayerSystem:UpdatePlayerHeadGui(player: Player)
 	end
 end
 
-table.insert(PlayerSystem.whiteList, "InitData")
 function PlayerSystem:InitData(player)
 	local playerIns = PlayerServerClass.GetIns(player)
 end

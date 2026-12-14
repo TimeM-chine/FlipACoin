@@ -11,42 +11,21 @@ alwaysApply: false
 
 # Data And Config Rules
 
+Canonical authority: `docs/FRAMEWORK.md` §5, §7, and §8.7 / §8.10; this file is a compressed subset.
+
 ## Where data belongs
 
-- Put global constants in the repository's shared config layer.
-- Put feature-specific constants in the nearest feature-owned config or preset file.
-- Put table-driven gameplay content in the repository's existing data-table layer when one exists.
-- Prefer existing framework config files before creating new ones.
-- In framework-based projects, common shared config files often include:
-  - `GameConfig.lua` for global runtime settings
-  - `Keys.lua` for constants and identifiers
-  - `Types.lua` for Luau types
-  - per-system `Presets.lua` for feature-owned constants
+- Prefer existing shared configs before creating new files: `GameConfig.lua` (global runtime settings), `Keys.lua` (constants/identifiers), `Types.lua` (Luau types), `ExcelConfig` (exported table-driven content — never hand-edit `.lua` literals), and per-system `Presets.lua` (feature-owned constants and derived tables) (`docs/FRAMEWORK.md` §7 / §8.7 rule 31).
+- Preset image fields must reference `configs/Textures.lua` rather than embedding `rbxassetid://` literals (`docs/FRAMEWORK.md` §8.10 rule 38).
+- Numeric Developer Product and Game Pass IDs belong only in `EcoSystem/Presets.lua`; feature presets keep stable keys and functional metadata (`docs/FRAMEWORK.md` §8.10 rule 39).
 
-## Persistence
+## Persistence and client mirror
 
-- Use the repository's established persistence path.
-- Do not add ad hoc persistence paths that bypass existing data managers, profile wrappers, or save services.
-- When adding persisted fields, update every place the repository uses to define:
-  - default values
-  - key constants
-  - schema shape
-  - migration or reconciliation behavior
+- Route all saves through `DataManager` (`Get` / `Set` / `BatchSet` / `Update`), updating `Keys.DataKey`, `DefaultData`, `DebugData`, runtime read/write sites, and downstream consumers together (`docs/FRAMEWORK.md` §5 / §8.7 rule 29).
+- Read mirrored player data on the client through `ClientData` rather than inventing a parallel cache (`docs/FRAMEWORK.md` §5.3 / §8.7 rule 30).
 
-## Client data flow
+## Config integrity and lifecycle
 
-- Use the repository's established client-side data mirror or state container.
-- Do not invent a parallel cache for the same persisted fields unless there is a clear reason.
-
-## Config integrity
-
-- Required config and preset fields should be complete.
-- Avoid defensive nil guards that hide missing or broken config during development.
-- When editing balance values, check the related presets, runtime consumers, UI display, and reward tables that depend on them.
-
-## Modifying configurations
-
-- Consider the impact of config changes on gameplay, UI, persistence, and initialization.
-- Follow the naming conventions already established in nearby config files.
-- Document non-obvious config fields and valid ranges with concise comments.
-- Update related config or schema definitions together when they represent the same concept in multiple places.
+- Keep required config/preset fields complete and document non-obvious fields or valid ranges concisely; check dependent presets, runtime consumers, persistence, UI, and reward tables together when editing config or balance values.
+- Preset `Validate` is non-blocking diagnostics: warn with the affected key and skip invalid entries instead of aborting unrelated startup (`docs/FRAMEWORK.md` §8.10 rule 41).
+- Before deciding a schema-version bump, persistence/economy compatibility, or migration policy, read `GameConfig.lua` and record `GameConfig.IsPublished` (`AGENTS.md` Default Read; `docs/FRAMEWORK.md` §8.10 rule 40). Agents never infer or change this flag.

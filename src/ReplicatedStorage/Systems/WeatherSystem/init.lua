@@ -13,7 +13,6 @@ local RunService = game:GetService("RunService")
 
 ---- requires ----
 local WeatherPresets = require(script.Presets)
-local Types = require(Replicated.configs.Types)
 local GameConfig = require(Replicated.configs.GameConfig)
 local Util = require(Replicated.modules.Util)
 local ScheduleModule = require(Replicated.modules.ScheduleModule)
@@ -33,7 +32,7 @@ local currentWeather = {
 ---- client variables ----
 local LocalPlayer, ClientData, WeatherUi
 
-local WeatherSystem: Types.System = {
+local WeatherSystem = {
 	whiteList = {},
 	players = {},
 	tasks = {},

@@ -32,9 +32,17 @@ local PlayerServerClass
 ---- client variables ----
 local LocalPlayer
 
-local AnimateSystem: Types.System = {
-	whiteList = {
+local AnimateSystem = {
+	localOnlyMethods = {
 		"GetAnimationTrack",
+	},
+	RemoteMethods = {
+		ClientToServer = {},
+		ServerToClient = {
+			"PlayAnimation",
+			"StopAnimation",
+			"StopAllAnimation",
+		},
 	},
 	players = {},
 	tasks = {},

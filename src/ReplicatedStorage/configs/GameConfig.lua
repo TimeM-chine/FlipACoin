@@ -1,6 +1,9 @@
 local RunService = game:GetService("RunService")
 local GameConfig = {}
 
+-- Owner-maintained release lifecycle metadata. This is not inferred from Roblox place state.
+GameConfig.IsPublished = false
+
 GameConfig.Version = "1.0.0"
 GameConfig.UpdateLog = {
 	"🆕 Release",
@@ -14,8 +17,8 @@ GameConfig.isAlphaTest = false
 GameConfig.IsDebug = RunService:IsStudio() and IsDebug
 
 GameConfig.GroupId = 679281254 -- Beginning-of-Autumn
--- GameConfig.PlaceId = 17741821256
-GameConfig.UniverseId = 8561877500
+GameConfig.PlaceId = 132442104506631 -- Flip A Coin
+GameConfig.UniverseId = 10039340550 -- Flip A Coin
 GameConfig.DevIds = {
 	4944693071, -- magical hailuo
 	3623697024, -- M78zhaoritian,

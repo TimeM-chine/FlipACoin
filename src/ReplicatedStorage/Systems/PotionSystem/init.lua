@@ -7,6 +7,7 @@ local Players = game:GetService("Players")
 local PotionPresets = require(script.PotionPresets)
 local Types = require(Replicated.configs.Types)
 local Keys = require(Replicated.configs.Keys)
+local Util = require(Replicated.modules.Util)
 local dataKey = Keys.DataKey
 
 ---- common variables ----
@@ -22,9 +23,17 @@ local PotionUi = { pendingCalls = {} }
 setmetatable(PotionUi, Types.mt)
 
 local PotionSystem = {
-	whiteList = {
-		"AddPotion",
+	localOnlyMethods = {
 		"GrantAndUsePotion",
+	},
+	RemoteMethods = {
+		ClientToServer = {
+			"UsePotion",
+		},
+		ServerToClient = {
+			"UsePotion",
+			"AddPotion",
+		},
 	},
 	players = {},
 	tasks = {},
@@ -59,26 +68,53 @@ function PotionSystem:PlayerAdded(sender, player, args)
 		if sender ~= SENDER then
 			return
 		end
-
-		self.Client:PlayerAdded(player)
 	else
-		local pendingCalls = PotionUi.pendingCalls
+		local uiLoaded = false
+		local uiLoading = false
+		local characterAdded
+		local function initUi()
+			if uiLoaded or uiLoading then
+				return
+			end
+			uiLoading = true
+			local pendingCalls = PotionUi.pendingCalls
+			local ok, err = pcall(function()
+				local loadedUi = require(script.ui)
+				loadedUi.Init()
+				local callIndex = 1
+				while callIndex <= #pendingCalls do
+					local call = pendingCalls[callIndex]
+					loadedUi[call.functionName](table.unpack(call.args))
+					callIndex += 1
+				end
+				PotionUi = loadedUi
+			end)
+			uiLoading = false
+			if not ok then
+				warn(`[PotionSystem] Client UI failed to load: {tostring(err)}`)
+				return
+			end
+			uiLoaded = true
+			if characterAdded then
+				characterAdded:Disconnect()
+				characterAdded = nil
+			end
+		end
 
-		PotionUi = require(script.ui)
-		PotionUi.Init()
-
-		for _, call in ipairs(pendingCalls) do
-			PotionUi[call.functionName](table.unpack(call.args))
+		characterAdded = player.CharacterAdded:Connect(initUi)
+		if player.Character then
+			initUi()
 		end
 	end
 end
 
 function PotionSystem:UsePotion(sender, player, args)
 	if IsServer then
-		player = player or sender
-		if not player or not player:IsDescendantOf(Players) then
+		local requestingPlayer = Util.ResolveRequestingPlayer(sender, player)
+		if not requestingPlayer or not Util.IsPlayerActive(requestingPlayer) then
 			return false
 		end
+		player = requestingPlayer
 		if typeof(args) ~= "table" or typeof(args.potionId) ~= "string" then
 			return false
 		end
@@ -118,7 +154,9 @@ function PotionSystem:UsePotion(sender, player, args)
 		self.Client:UsePotion(player, { potions = potions })
 		return true
 	else
-		ClientData:SetOneData(dataKey.potions, args.potions)
+		ClientData:ApplyPatch({
+			[dataKey.potions] = args.potions,
+		})
 		PotionUi.UpdatePotionCount()
 	end
 end
@@ -128,7 +166,7 @@ function PotionSystem:AddPotion(sender, player, args)
 		if sender ~= SENDER then
 			return false
 		end
-		if not player or not player:IsDescendantOf(Players) then
+		if not player or not Util.IsPlayerActive(player) then
 			return false
 		end
 		if typeof(args) ~= "table" then
@@ -163,7 +201,9 @@ function PotionSystem:AddPotion(sender, player, args)
 		})
 		return true
 	else
-		ClientData:SetOneData(dataKey.potions, args.potions)
+		ClientData:ApplyPatch({
+			[dataKey.potions] = args.potions,
+		})
 		PotionUi.UpdatePotionCount()
 	end
 end

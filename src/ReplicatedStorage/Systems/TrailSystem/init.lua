@@ -13,7 +13,6 @@ local RunService = game:GetService("RunService")
 
 ---- requires ----
 local TrailPresets = require(script.Presets)
-local Types = require(Replicated.configs.Types)
 local Keys = require(Replicated.configs.Keys)
 
 ---- common variables ----
@@ -27,7 +26,7 @@ local PlayerServerClass
 local LocalPlayer, ClientData, TrailUi
 
 
-local TrailSystem:Types.System = {
+local TrailSystem = {
     whiteList = {},
     players = {},
     tasks = {},

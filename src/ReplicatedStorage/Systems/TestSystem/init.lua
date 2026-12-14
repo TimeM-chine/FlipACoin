@@ -9,6 +9,7 @@ local RebirthPresets = require(Replicated.Systems.RebirthSystem.Presets)
 local ScheduleModule = require(Replicated.modules.ScheduleModule)
 local TableModule = require(Replicated.modules.TableModule)
 local Types = require(Replicated.configs.Types)
+local Util = require(Replicated.modules.Util)
 
 local IsServer = RunService:IsServer()
 local dataKey = Keys.DataKey
@@ -17,9 +18,18 @@ local TestUi = { pendingCalls = {} }
 setmetatable(TestUi, Types.mt)
 
 local TestSystem = {
-	whiteList = {
+	localOnlyMethods = {
 		"ConsumeForcedOutcome",
 		"SendLongSessionSample",
+	},
+	RemoteMethods = {
+		ClientToServer = {
+			"ApplyScenario",
+		},
+		ServerToClient = {
+			"ScenarioApplied",
+			"LongSessionSample",
+		},
 	},
 	players = {},
 	tasks = {},
@@ -71,15 +81,11 @@ end
 function TestSystem:Init()
 	assert(RunService:IsStudio(), "TestSystem must only load in Studio")
 	getSystemMgr()
-	if not IsServer then
-		TestUi = require(script.ui)
-		TestUi.Init()
-	end
 end
 
 function TestSystem:PlayerAdded(sender, player)
 	if IsServer then
-		if sender ~= SENDER then
+		if sender ~= SENDER or not Util.IsPlayerActive(player) then
 			return
 		end
 		self.Client:ScenarioApplied(player, {
@@ -87,7 +93,42 @@ function TestSystem:PlayerAdded(sender, player)
 			status = "Studio QA ready",
 		})
 	else
-		TestUi.Init()
+		local uiLoaded = false
+		local uiLoading = false
+		local characterAdded
+		local function initUi()
+			if uiLoaded or uiLoading then
+				return
+			end
+			uiLoading = true
+			local pendingCalls = TestUi.pendingCalls
+			local ok, err = pcall(function()
+				local loadedUi = require(script.ui)
+				loadedUi.Init()
+				local callIndex = 1
+				while callIndex <= #pendingCalls do
+					local call = pendingCalls[callIndex]
+					loadedUi[call.functionName](table.unpack(call.args))
+					callIndex += 1
+				end
+				TestUi = loadedUi
+			end)
+			uiLoading = false
+			if not ok then
+				warn(`[TestSystem] Client UI failed to load: {tostring(err)}`)
+				return
+			end
+			uiLoaded = true
+			if characterAdded then
+				characterAdded:Disconnect()
+				characterAdded = nil
+			end
+		end
+
+		characterAdded = player.CharacterAdded:Connect(initUi)
+		if player.Character then
+			initUi()
+		end
 	end
 end
 
@@ -104,10 +145,11 @@ function TestSystem:ApplyScenario(sender, player, args)
 	if not IsServer or not RunService:IsStudio() then
 		return
 	end
-	player = player or sender
-	if sender ~= player or not player:IsDescendantOf(Players) then
+	local requestingPlayer = Util.ResolveRequestingPlayer(sender, player)
+	if not requestingPlayer or not Util.IsPlayerActive(requestingPlayer) then
 		return
 	end
+	player = requestingPlayer
 	local scenarioName = args and args.scenario
 	local scenario = typeof(scenarioName) == "string" and Presets.Scenarios[scenarioName]
 	if not scenario then
@@ -229,7 +271,6 @@ function TestSystem:ScenarioApplied(sender, player, args)
 	if IsServer then
 		return
 	end
-	TestUi.Init()
 	TestUi.ScenarioApplied(args)
 end
 
@@ -237,7 +278,6 @@ function TestSystem:LongSessionSample(sender, player, args)
 	if IsServer then
 		return
 	end
-	TestUi.Init()
 	TestUi.LongSessionSample(args)
 end
 

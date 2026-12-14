@@ -15,6 +15,7 @@ local DefaultTableDecorationAssetName = DecorationPresets.DefaultTableDecoration
 local WorkspaceTableDecorationName = DecorationPresets.WorkspaceTableDecorationName
 local TableDecorationSurfaceGap = DecorationPresets.TableDecorationSurfaceGap
 local Types = require(Replicated.configs.Types)
+local Util = require(Replicated.modules.Util)
 
 ---- common variables ----
 local IsServer = RunService:IsServer()
@@ -25,8 +26,8 @@ local PlayerServerClass
 
 ---- client variables ----
 
-local DecorationSystem: Types.System = {
-	whiteList = {
+local DecorationSystem = {
+	localOnlyMethods = {
 		"RefreshPlayerDecoration",
 		"RefreshAllDecorations",
 		"ClearPlayerDecoration",
@@ -34,7 +35,12 @@ local DecorationSystem: Types.System = {
 		"RefreshFakeActorDecoration",
 		"ClearFakeActorDecoration",
 	},
+	RemoteMethods = {
+		ClientToServer = {},
+		ServerToClient = {},
+	},
 	players = {},
+	tasks = {},
 	IsLoaded = false,
 }
 DecorationSystem.__index = DecorationSystem
@@ -77,7 +83,7 @@ function DecorationSystem:PlayerAdded(sender, player)
 	end
 
 	task.defer(function()
-		if player:IsDescendantOf(Players) then
+		if Util.IsPlayerActive(player) then
 			self:RefreshPlayerDecoration(SENDER, player)
 		end
 	end)
