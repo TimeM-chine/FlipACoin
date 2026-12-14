@@ -19,7 +19,7 @@ Flip A Coin 是单桌 8 人、弱社交、高频翻币的 Roblox 桌面运气游
 - `docs/PROJECT_LOGIC.md`：已核实的代码事实与未验证边界。
 - `docs/UI_ARCHITECTURE.md`：UI 的 Studio / Rojo 所有权和绑定约定。
 - `docs/DECISIONS.md`：长期项目决策。
-- `docs/TASK_STATE.md`：任务索引。
+- `docs/TASK_STATE.md`：任务索引。收到「实现 Goal1」「实现 Goal2」「实现 Goal3」时，按 [The Luck Update · GOAL 入口](TASK_STATE.md#the-luck-update--goal-入口) 定位指定契约。
 - `docs/tasks/`：任务契约；`TASK_TEMPLATE.md` 是字段权威。
 - `docs/workflows/`：按 `AGENTS.md` 路由只读取一个工作流。
 - `docs/FRAMEWORK.md`：通用框架（v5.4）和 §8 Luau 编码规则。

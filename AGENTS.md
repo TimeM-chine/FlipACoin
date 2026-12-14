@@ -69,8 +69,10 @@ projects only.
   define authorized intent. README owns product intent and non-goals.
 - Source, runtime registries, and schema define implemented state;
   `docs/PROJECT_LOGIC.md` summarizes verified implementation facts.
-- `docs/TASK_STATE.md` is only a status index. `docs/tasks/<TASK-ID>.md` owns
-  scope, evidence, deviations, acceptance, and handoff. Archive is history only.
+- `docs/TASK_STATE.md` is only a status index. `docs/tasks/<CONTRACT-ID>.md`
+  owns scope, evidence, deviations, acceptance, and handoff. Use the contract
+  IDs and filenames in [TASK_TEMPLATE](docs/tasks/TASK_TEMPLATE.md) for tasks,
+  GOALs, and their sub-contracts. Archive is history only.
 - Record discrepancies instead of silently changing intent to match code.
 - One fact has one home. When a rule already lives in a workflow file, in
   `TASK_TEMPLATE`, or in `FRAMEWORK` section 8, other documents link to it

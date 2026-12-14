@@ -6,7 +6,17 @@ Flip A Coin 的任务索引。范围、证据和验收归任务契约。
 
 ## Commit Pending
 
-None.
+- [TASK-002 · The Luck Update 版本规划与三个 GOAL 草案](tasks/TASK-002.md) · 仅文档，待 Owner 提交，不阻塞 Goal1。
+
+## The Luck Update · GOAL 入口
+
+[版本规划](THE_LUCK_UPDATE.md) · 下列名称直接对应 GOAL 工作流的指定切片。当前是 Phase 0 提案，不参与普通「继续」选取。
+
+| Owner 指令 | 契约 | 状态 |
+|---|---|---|
+| 实现 Goal1 | [GOAL-001 · UI 与交互重建](tasks/GOAL-001.md) | idea · 首期，见 Phase 0 审批摘要 |
+| 实现 Goal2 | [GOAL-002 · 翻币与全桌反馈](tasks/GOAL-002.md) | idea · 等待 Goal1 验收与交接 |
+| 实现 Goal3 | [GOAL-003 · 收藏与成长](tasks/GOAL-003.md) | idea · 等待 Goal2 验收与交接 |
 
 ## Ready
 

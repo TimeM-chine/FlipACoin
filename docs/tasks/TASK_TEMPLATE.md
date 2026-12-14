@@ -1,7 +1,19 @@
-# TASK-NNN Title
+# [CONTRACT-ID] Title
 
-Use a sequential three-digit task ID such as `TASK-001`. Check both
-`docs/tasks/` and `docs/archive/tasks/` before assigning the next number.
+**Contract IDs and filenames** (remove this guidance when filling the template)
+
+| Contract | Filename | Example | Sequence |
+|---|---|---|---|
+| Ordinary task | `TASK-NNN.md` | `TASK-001.md` | Three digits, tasks only |
+| GOAL parent | `GOAL-NNN.md` | `GOAL-001.md` | Three digits, parents only |
+| GOAL sub-contract | `GOAL-NNN-SS.md` | `GOAL-001-01.md` | Parent's NNN plus two digits starting at 01 within that parent |
+
+Before assigning an ID, check both `docs/tasks/` and `docs/archive/tasks/`.
+Each sequence starts at 1 and advances past its own highest assigned number.
+Sub-contracts do not advance either top-level sequence. See the
+[GOAL workflow](../workflows/GOAL.md#phase-0--decompose-and-show-the-plan)
+for which subtasks require a file. Keep the same ID in the filename, heading,
+index and references, including after archival.
 
 - Status: idea | ready | in_progress | review | commit_pending | accepted | paused | blocked | superseded
 - Priority: P0 | P1 | P2

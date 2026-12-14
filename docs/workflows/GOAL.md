@@ -5,6 +5,12 @@ feature slice — a cohesive set of interacting systems described in README — 
 task-by-task review. GOAL is never auto-routed; the trigger must include the
 keyword `GOAL` or an explicit request for autonomous slice implementation.
 
+Use [TASK_TEMPLATE](../tasks/TASK_TEMPLATE.md) for contract IDs and filenames.
+For an explicitly numbered GOAL, resolve the exact parent first. For example,
+`Goal1`, `GOAL 1`, and `GOAL-001` select `docs/tasks/GOAL-001.md` in an
+implementation request. Reuse an existing draft in place, preserving Phase 0
+approval. Never substitute an ordinary task, a sub-contract, or queue order.
+
 Before starting, confirm no Active task exists that touches any file in the
 target slice. If one does, classify the request as `INSERT`.
 
@@ -25,9 +31,10 @@ Before writing any code or generating any Studio asset:
    slice adds or restyles UI or art, the same approval fixes the art direction,
    display language, scope against README non-goals, and whether generated
    assets are uploaded or left as local files.
-4. Create a single GOAL contract in `docs/tasks/` using TASK_TEMPLATE fields.
-   Subtasks with risk `medium` or `high` get their own abbreviated sub-contract
-   referenced from the GOAL contract. Low-risk subtasks share the GOAL contract.
+4. Create or finalize one parent contract in `docs/tasks/` using TASK_TEMPLATE
+   fields. Link each `medium` or `high` subtask to its own abbreviated
+   sub-contract from the parent. Low-risk subtasks stay in the parent and
+   consume no sub-contract number.
 5. Add the GOAL entry to the Active queue in TASK_STATE.
 
 Frozen acceptance criteria for the GOAL are set at the end of Phase 0 and
