@@ -344,23 +344,20 @@ local function grantTableJackpotRewards(actor, outcome)
 		return {
 			audienceReward = 0,
 			recipientCount = 0,
+			recipientUserIds = {},
 		}
 	end
 
 	local recipientCount = 0
+	local recipientUserIds = {}
 	for _, audiencePlayer in ipairs(SystemMgr.systems.TableSeatSystem:GetTablePlayers(actor.seatId)) do
 		if audiencePlayer ~= actor.player and audiencePlayer:IsDescendantOf(Players) and GetPlayerIns(audiencePlayer, false) then
 			recipientCount += 1
+			recipientUserIds[audiencePlayer.UserId] = true
 			SystemMgr.systems.EcoSystem:AddResource(SENDER, audiencePlayer, {
 				resourceType = dataKey.wins,
 				count = audienceReward,
 				reason = "tableJackpot",
-			})
-			SystemMgr.systems.GuiSystem:SetNotification(SENDER, audiencePlayer, {
-				text = `Table Bonus: {actor.player.DisplayName} shared +$ {audienceReward}`,
-				lastTime = Presets.GetTableJackpotNotificationDuration(),
-				soundName = "notification",
-				textColor = Color3.fromRGB(255, 224, 158),
 			})
 			SystemMgr.systems.AnalyticsSystem:LogTableJackpot(SENDER, audiencePlayer, {
 				source = "received",
@@ -381,6 +378,7 @@ local function grantTableJackpotRewards(actor, outcome)
 	return {
 		audienceReward = audienceReward,
 		recipientCount = recipientCount,
+		recipientUserIds = recipientUserIds,
 	}
 end
 
@@ -610,7 +608,9 @@ local function resolveActorFlip(self, actor)
 	end
 
 	emitObservedFlip(self, actor.player, observedPayload)
-	announcementSystem:HandleFlipResolved(SENDER, actor.announcementActor, observedPayload)
+	announcementSystem:HandleFlipResolved(SENDER, actor.announcementActor, observedPayload, {
+		tableJackpotRecipientUserIds = tableJackpot.recipientUserIds,
+	})
 
 	return {
 		runData = runData,

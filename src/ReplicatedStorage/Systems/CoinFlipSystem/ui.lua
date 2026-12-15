@@ -35,8 +35,12 @@ local Hud = SceneFolder:WaitForChild("CoinFlipHUD")
 local TopLeft = Hud:WaitForChild("TopLeft")
 local CashCard = TopLeft:WaitForChild("Cash")
 local StreakCard = TopLeft:WaitForChild("Streak")
+local StreakStroke = StreakCard:FindFirstChildOfClass("UIStroke")
+local StreakIcon = StreakCard:FindFirstChild("Icon")
+local StreakTextCol = StreakCard:WaitForChild("TextCol")
+local StreakLabel = StreakTextCol:WaitForChild("Label")
 local CashValue = CashCard:WaitForChild("TextCol"):WaitForChild("Value")
-local StreakValue = StreakCard:WaitForChild("TextCol"):WaitForChild("Value")
+local StreakValue = StreakTextCol:WaitForChild("Value")
 
 local GoalBar = Hud:WaitForChild("GoalBar")
 local GoalText = GoalBar:WaitForChild("GoalText")
@@ -45,6 +49,7 @@ local GoalActionChip = GoalBar:WaitForChild("ActionChip")
 
 local BottomCenter = Hud:WaitForChild("BottomCenter")
 local ResultBanner = BottomCenter:WaitForChild("ResultBanner")
+local ResultBannerStroke = ResultBanner:FindFirstChildOfClass("UIStroke")
 local ResultLabel = ResultBanner:WaitForChild("ResultLabel")
 local ActionRow = BottomCenter:WaitForChild("ActionRow")
 local FlipButton = ActionRow:WaitForChild("FlipButton")
@@ -146,6 +151,10 @@ local currentGuideButton = nil
 local latestRunStateVersion = 0
 local initialTableLookRequested = false
 local fakeCoinLookTokens = {}
+local lastKnownStreak = 0
+local streakFlashToken = 0
+local pendingObservedMilestones = {}
+local STREAK_MILESTONES = { 3, 5, 10, 20 }
 
 local function getLiveCash(): number
 	return ClientData:GetOneData(dataKey.wins) or 0
@@ -155,13 +164,111 @@ local function getDisplayCash(): number
 	return math.max(0, getLiveCash() - pendingFlipRevealReward)
 end
 
-local function playSfx(soundName)
+local function playSfx(soundName, options)
 	if typeof(soundName) ~= "string" or soundName == "" then
 		return
 	end
-	SystemMgr.systems.MusicSystem:PlayLocalSfx({
+	local payload = {
 		musicName = soundName,
-	})
+	}
+	if typeof(options) == "table" then
+		payload.isAutoFlip = options.isAutoFlip
+		payload.streak = options.streak
+		payload.volumeScale = options.volumeScale
+		payload.playbackSpeed = options.playbackSpeed
+	end
+	SystemMgr.systems.MusicSystem:PlayLocalSfx(payload)
+end
+
+local function getNextStreakMilestone(streak: number): number?
+	for _, threshold in ipairs(STREAK_MILESTONES) do
+		if streak < threshold then
+			return threshold
+		end
+	end
+	return nil
+end
+
+local function updateStreakDisplay(
+	streak: number,
+	options: { streakBroken: boolean?, isBestStreak: boolean?, animate: boolean? }?
+)
+	local clampedStreak = math.max(math.floor(streak or 0), 0)
+	local nextMilestone = getNextStreakMilestone(clampedStreak)
+	StreakValue.Text = tostring(clampedStreak)
+
+	local strokeColor = Color3.fromRGB(238, 206, 148)
+	local strokeTransparency = 0.45
+	local valueColor = COLOR_CREAM
+	local iconTint = Color3.fromRGB(255, 255, 255)
+	local labelText = "STREAK"
+
+	if clampedStreak >= 20 then
+		strokeColor = Color3.fromRGB(255, 232, 120)
+		strokeTransparency = 0
+		valueColor = Color3.fromRGB(255, 240, 146)
+		iconTint = Color3.fromRGB(255, 236, 136)
+		labelText = "ON FIRE"
+	elseif clampedStreak >= 10 then
+		strokeColor = Color3.fromRGB(255, 104, 48)
+		strokeTransparency = 0.06
+		valueColor = Color3.fromRGB(255, 208, 124)
+		iconTint = Color3.fromRGB(255, 170, 96)
+		labelText = `NEXT {nextMilestone}`
+	elseif clampedStreak >= 5 then
+		strokeColor = Color3.fromRGB(255, 146, 54)
+		strokeTransparency = 0.14
+		valueColor = Color3.fromRGB(255, 224, 128)
+		iconTint = Color3.fromRGB(255, 210, 128)
+		labelText = `NEXT {nextMilestone}`
+	elseif clampedStreak >= 3 then
+		strokeColor = Color3.fromRGB(255, 192, 68)
+		strokeTransparency = 0.22
+		valueColor = Color3.fromRGB(255, 234, 152)
+		iconTint = Color3.fromRGB(255, 234, 178)
+		labelText = `NEXT {nextMilestone}`
+	elseif clampedStreak >= 1 then
+		strokeColor = Color3.fromRGB(246, 212, 118)
+		strokeTransparency = 0.34
+		valueColor = Color3.fromRGB(255, 244, 206)
+		labelText = `NEXT {nextMilestone}`
+	end
+
+	StreakLabel.Text = labelText
+	StreakValue.TextColor3 = valueColor
+	if StreakIcon and StreakIcon:IsA("ImageLabel") then
+		StreakIcon.ImageColor3 = iconTint
+	end
+
+	local tipText = if nextMilestone
+		then `Round streak: {clampedStreak} winning rounds in a row (next milestone: {nextMilestone}).`
+		else `Round streak: {clampedStreak} winning rounds in a row (max milestone reached!).`
+	uiController.SetOneLineTip(StreakCard, { text = tipText })
+
+	streakFlashToken += 1
+	local token = streakFlashToken
+	if options and options.animate == true and options.streakBroken == true then
+		if StreakStroke and StreakStroke:IsA("UIStroke") then
+			StreakStroke.Color = Color3.fromRGB(235, 116, 94)
+			StreakStroke.Transparency = 0.08
+			TweenService:Create(StreakStroke, TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+				Color = strokeColor,
+				Transparency = strokeTransparency,
+			}):Play()
+		end
+		return
+	end
+
+	if StreakStroke and StreakStroke:IsA("UIStroke") then
+		StreakStroke.Color = strokeColor
+		StreakStroke.Transparency = strokeTransparency
+	end
+
+	if options and options.animate == true and (clampedStreak >= 3 or options.isBestStreak == true) then
+		if streakFlashToken == token then
+			uiController.SetUnitJump(StreakCard, if options.isBestStreak == true then 0.07 else 0.045)
+		end
+	end
 end
 
 local function getReadyPrompt(): string
@@ -317,18 +424,51 @@ local function updateResultText(text: string, tone: string)
 	resultFlashToken += 1
 	local token = resultFlashToken
 	local resultColor = COLOR_CREAM
+	local strokeColor = Color3.fromRGB(238, 206, 148)
+	local strokeTransparency = 0.55
+	local shouldJump = false
+
 	if tone == "Heads" then
-		resultColor = Color3.fromRGB(255, 224, 108)
+		resultColor = Color3.fromRGB(255, 228, 118)
+		strokeColor = COLOR_GOLD
+		strokeTransparency = 0.25
 	elseif tone == "Tails" then
-		resultColor = Color3.fromRGB(255, 172, 154)
+		resultColor = Color3.fromRGB(255, 178, 156)
+		strokeColor = Color3.fromRGB(184, 110, 92)
+		strokeTransparency = 0.45
 	elseif tone == "Edge" then
-		resultColor = Color3.fromRGB(142, 232, 255)
+		resultColor = Color3.fromRGB(146, 238, 255)
+		strokeColor = Color3.fromRGB(118, 232, 255)
+		strokeTransparency = 0.1
+		shouldJump = true
+	elseif tone == "Lucky" then
+		resultColor = Color3.fromRGB(142, 248, 184)
+		strokeColor = Color3.fromRGB(82, 232, 146)
+		strokeTransparency = 0.12
+		shouldJump = true
+	elseif tone == "Combo" then
+		resultColor = Color3.fromRGB(255, 236, 134)
+		strokeColor = Color3.fromRGB(255, 198, 68)
+		strokeTransparency = 0.12
+		shouldJump = true
+	elseif tone == "Jackpot" then
+		resultColor = Color3.fromRGB(255, 246, 168)
+		strokeColor = Color3.fromRGB(255, 234, 118)
+		strokeTransparency = 0.04
+		shouldJump = true
 	end
 
 	ResultLabel.Text = text
 	ResultLabel.TextColor3 = resultColor
 	ResultLabel.TextTransparency = 0.22
 	ResultLabel.TextStrokeTransparency = 0.45
+	if ResultBannerStroke and ResultBannerStroke:IsA("UIStroke") then
+		ResultBannerStroke.Color = strokeColor
+		ResultBannerStroke.Transparency = strokeTransparency
+	end
+	if shouldJump then
+		uiController.SetUnitJump(ResultBanner, if tone == "Jackpot" then 0.06 else 0.04)
+	end
 
 	local tween =
 		TweenService:Create(ResultLabel, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
@@ -416,52 +556,104 @@ local function showFirstMultiCoinBanner(coinCount: number)
 	end)
 end
 
-local function buildResultCopy(args): (string, string)
+local function buildResultCopy(args, streakBroken: boolean): (string, string)
 	local reward = args.reward or 0
 	local rewardCopy = `+$ {Util.FormatNumber(reward, true)}`
-	local tableBonusCopy = ""
-	if (args.tableJackpotAudienceReward or 0) > 0 and (args.tableJackpotRecipientCount or 0) > 0 then
-		tableBonusCopy = " Table Bonus shared"
-	end
+	local audienceReward = args.tableJackpotAudienceReward or 0
+	local recipientCount = args.tableJackpotRecipientCount or 0
+	local tableBonusCopy = if audienceReward > 0 and recipientCount > 0
+		then ` · Table +$ {Util.FormatNumber(audienceReward, true)}`
+		else ""
 	local coinCount = args.coinCount or 1
 	local headsCount = args.headsCount or (if args.result == "Heads" then 1 else 0)
 	local roundSuccess = args.roundSuccess == true or args.result == "Heads"
+	local luckyReroll = args.luckyCoinReroll == true
+	local isBestStreak = args.isBestStreak == true and (args.streak or 0) >= 3
 
 	if args.edgeStand == true then
-		return `Edge Stand! Streak saved {rewardCopy}`, "Edge"
+		if luckyReroll then
+			return `Lucky Reroll + Edge Stand! Streak kept · {rewardCopy}`, "Edge"
+		end
+		return `Edge Stand! Streak kept · {rewardCopy}`, "Edge"
+	end
+
+	if args.comboKey == "jackpot" then
+		local prefix = if luckyReroll then "Lucky 5/5" else "5/5"
+		return `{prefix} Perfect Five! {rewardCopy}{tableBonusCopy}`, "Jackpot"
+	end
+
+	if luckyReroll then
+		if coinCount <= 1 then
+			if roundSuccess then
+				return `Lucky Reroll -> Heads! {rewardCopy}`, "Lucky"
+			end
+			if reward > 0 then
+				return `Lucky Reroll -> Tails · {rewardCopy}`, "Lucky"
+			end
+			return "Lucky Reroll -> Tails", "Lucky"
+		end
+
+		if roundSuccess then
+			local comboName = args.comboName
+			local comboSuffix = if comboName and comboName ~= "Heads" then `{comboName}! ` else "Heads! "
+			return `Lucky Reroll! {headsCount}/{coinCount} {comboSuffix}{rewardCopy}`, "Lucky"
+		end
+		if reward > 0 then
+			return `Lucky Reroll -> {headsCount}/{coinCount} Heads · {rewardCopy}`, "Lucky"
+		end
+		return `Lucky Reroll -> {headsCount}/{coinCount} Heads`, "Lucky"
 	end
 
 	if coinCount <= 1 then
 		if roundSuccess then
+			if isBestStreak then
+				return `Heads! New Best {args.streak} · {rewardCopy}`, "Combo"
+			end
 			return `Heads! {rewardCopy}`, "Heads"
+		end
+		if streakBroken then
+			if reward > 0 then
+				return `Tails · Streak ended · {rewardCopy}`, "Tails"
+			end
+			return "Tails · Streak ended", "Tails"
 		end
 		if reward > 0 then
 			return `Tails! {rewardCopy}`, "Tails"
 		end
-		return "Tails! Streak reset.", "Tails"
+		return "Tails!", "Tails"
 	end
 
 	if roundSuccess then
 		local comboName = args.comboName
-		if args.comboKey == "jackpot" then
-			return `{headsCount}/{coinCount} Heads! {comboName} {rewardCopy}{tableBonusCopy}`, "Heads"
-		end
 		if args.comboKey == "perfect" then
-			return `{headsCount}/{coinCount} Heads! {comboName} {rewardCopy}`, "Heads"
+			return `{headsCount}/{coinCount} {comboName}! {rewardCopy}`, "Combo"
 		end
 		if comboName and comboName ~= "Heads" then
-			return `{headsCount}/{coinCount} Heads! {comboName} {rewardCopy}`, "Heads"
+			local tone = if (args.comboTier or 0) >= 2 or isBestStreak then "Combo" else "Heads"
+			return `{headsCount}/{coinCount} {comboName}! {rewardCopy}`, tone
+		end
+		if isBestStreak then
+			return `{headsCount}/{coinCount} Heads · New Best {args.streak}! {rewardCopy}`, "Combo"
 		end
 		return `{headsCount}/{coinCount} Heads! {rewardCopy}`, "Heads"
 	end
 
-	if reward > 0 then
-		return `{headsCount}/{coinCount} Heads. Streak reset. {rewardCopy}`, "Tails"
+	if streakBroken then
+		if reward > 0 then
+			return `{headsCount}/{coinCount} Heads · Streak ended · {rewardCopy}`, "Tails"
+		end
+		return `{headsCount}/{coinCount} Heads · Streak ended`, "Tails"
 	end
-	return `{headsCount}/{coinCount} Heads. Streak reset.`, "Tails"
+	if reward > 0 then
+		return `{headsCount}/{coinCount} Heads · {rewardCopy}`, "Tails"
+	end
+	return `{headsCount}/{coinCount} Heads`, "Tails"
 end
 
 local function getCelebrationMilestone(args)
+	if args.comboMilestone and (args.comboMilestone.comboTier or 0) >= 5 then
+		return args.comboMilestone
+	end
 	if args.comboMilestone and (args.comboMilestone.comboTier or 0) >= 4 then
 		if not args.streakMilestone or args.streakMilestone.kind ~= "bestStreak" then
 			return args.comboMilestone
@@ -496,7 +688,7 @@ local function requestFlip(inputSource, inputObject): boolean
 		inputType = getInputTypeName(inputObject),
 	})
 	updateResultText("Flipping...", "Neutral")
-	playSfx("flipPress")
+	playSfx("flipPress", { isAutoFlip = autoFlipEnabled })
 
 	task.delay(0.85, function()
 		if activeFlipRequestToken ~= requestToken or not awaitingFlipResponse then
@@ -811,6 +1003,17 @@ end
 local function updateTableOverview(seatState)
 	hideLegacySeatBillboards(seatState)
 	if seatState and seatState.seatDisplayEntries then
+		local occupiedSeats = {}
+		for _, entry in ipairs(seatState.seatDisplayEntries) do
+			if entry.isOccupied and typeof(entry.seatId) == "string" then
+				occupiedSeats[entry.seatId] = true
+			end
+		end
+		for seatId in pairs(pendingObservedMilestones) do
+			if not occupiedSeats[seatId] then
+				pendingObservedMilestones[seatId] = nil
+			end
+		end
 		EffectSystem:RefreshPersistentSeatCoins(nil, nil, {
 			seatDisplayEntries = seatState.seatDisplayEntries,
 		})
@@ -1162,7 +1365,14 @@ local function applyRunStateSnapshot(args, options)
 		flipPresentationVersion += 1
 		pendingFlipRevealReward = 0
 		currentFlipInProgress = false
+		lastKnownStreak = 0
 		setAutoFlipEnabled(false)
+		if currentSeatId then
+			EffectSystem:CancelSeatVisual(nil, nil, {
+				seatId = currentSeatId,
+				hide = false,
+			})
+		end
 		updateResultText(getReadyPrompt(), "Neutral")
 	end
 
@@ -1229,7 +1439,9 @@ local function applyRunStateSnapshot(args, options)
 	ClientData:ApplyPatch(patch)
 
 	if not (options and options.deferVisualReveal) then
-		StreakValue.Text = tostring(currentRunSnapshot.runData.currentStreak or 0)
+		local streakNow = currentRunSnapshot.runData.currentStreak or 0
+		lastKnownStreak = streakNow
+		updateStreakDisplay(streakNow)
 	end
 	refreshCashAndUpgradeDisplays()
 
@@ -1268,6 +1480,10 @@ function CoinFlipUi.FlipResolved(args)
 	currentFlipInProgress = true
 	flipPresentationVersion += 1
 	local flipVersion = flipPresentationVersion
+	local previousStreak = lastKnownStreak
+	local newStreak = (args.runData and args.runData.currentStreak) or args.streak or 0
+	local streakBroken = previousStreak >= 2 and newStreak == 0 and args.edgeStand ~= true
+	local isAutoSnapshot = autoFlipEnabled
 	-- Apply authoritative server state immediately so mid-flight bonuses (e.g. Table Bonus)
 	-- are never overwritten by a stale pre-animation snapshot when the coin lands.
 	applyRunStateSnapshot(args, {
@@ -1281,6 +1497,69 @@ function CoinFlipUi.FlipResolved(args)
 		firstMultiCoinFlipShown = true
 		showFirstMultiCoinBanner(args.coinCount)
 	end
+
+	local revealed = false
+	local function revealFlipOutcome()
+		if revealed or flipVersion ~= flipPresentationVersion then
+			return
+		end
+		revealed = true
+		currentFlipInProgress = false
+		pendingFlipRevealReward = 0
+		lastKnownStreak = newStreak
+		updateStreakDisplay(newStreak, {
+			streakBroken = streakBroken,
+			isBestStreak = args.isBestStreak == true,
+			animate = true,
+		})
+		refreshCashAndUpgradeDisplays()
+		applyGameplayVisibility(currentSeatId ~= nil)
+		refreshGuide()
+
+		local resultCopy, resultTone = buildResultCopy(args, streakBroken)
+		updateResultText(resultCopy, resultTone)
+		if (args.reward or 0) > 0 then
+			playSfx("cashReward", { isAutoFlip = isAutoSnapshot })
+		end
+
+		local seatId = args.seatState and args.seatState.seatId
+		if args.comboKey == "jackpot" then
+			EffectSystem:PlayTableBonusCelebration(nil, nil, {
+				seatId = seatId,
+			})
+		end
+		if isFirstMultiCoinFlip then
+			EffectSystem:PlayStreakMilestone(nil, nil, {
+				seatId = seatId,
+				vfx = "multiCoinReveal",
+				sfx = "streak3",
+				isAutoFlip = isAutoSnapshot,
+				lifeTime = 2.2,
+				cameraShake = {
+					duration = 0.22,
+					amplitude = 0.08,
+					frequency = 16,
+					rotation = 0.35,
+					fadeOut = true,
+				},
+			})
+		end
+		local celebrationMilestone = getCelebrationMilestone(args)
+		if celebrationMilestone then
+			celebrationMilestone = table.clone(celebrationMilestone)
+			celebrationMilestone.isAutoFlip = isAutoSnapshot
+			EffectSystem:PlayStreakMilestone(nil, nil, celebrationMilestone)
+		end
+		scheduleAutoFlipRequest()
+	end
+
+	-- Safety recovery guard so an interrupted visual can never stall manual or Auto flips.
+	task.delay(2.2, function()
+		if not revealed and flipVersion == flipPresentationVersion then
+			revealFlipOutcome()
+		end
+	end)
+
 	EffectSystem:PlayCoinFlipVisual(nil, nil, {
 		seatId = args.seatState and args.seatState.seatId,
 		result = args.result,
@@ -1288,48 +1567,24 @@ function CoinFlipUi.FlipResolved(args)
 		coinResults = args.coinResults,
 		edgeStand = args.edgeStand,
 		edgeStandCoinIndex = args.edgeStandCoinIndex,
+		luckyCoinReroll = args.luckyCoinReroll,
+		luckyCoinRerollCoinIndex = args.luckyCoinRerollCoinIndex,
+		luckyCoinRerollResult = args.luckyCoinRerollResult,
 		coinId = args.equippedCoin or (args.loadoutState and args.loadoutState.equippedCoin),
 		shouldFollowCamera = not autoFlipEnabled,
-		landedCallback = function()
-			if flipVersion ~= flipPresentationVersion then
-				return
-			end
-			currentFlipInProgress = false
-			pendingFlipRevealReward = 0
-			StreakValue.Text = tostring(currentRunSnapshot.runData.currentStreak or 0)
-			refreshCashAndUpgradeDisplays()
-			applyGameplayVisibility(currentSeatId ~= nil)
-			refreshGuide()
-
-			local resultCopy, resultTone = buildResultCopy(args)
-			updateResultText(resultCopy, resultTone)
-			if (args.reward or 0) > 0 then
-				playSfx("cashReward")
-			end
-
-			if isFirstMultiCoinFlip then
-				EffectSystem:PlayStreakMilestone(nil, nil, {
-					seatId = args.seatState and args.seatState.seatId,
-					vfx = "multiCoinReveal",
-					sfx = "streak3",
-					lifeTime = 2.2,
-					cameraShake = {
-						duration = 0.22,
-						amplitude = 0.08,
-						frequency = 16,
-						rotation = 0.35,
-						fadeOut = true,
-					},
-				})
-			end
-			EffectSystem:PlayStreakMilestone(nil, nil, getCelebrationMilestone(args))
-			scheduleAutoFlipRequest()
-		end,
+		visualOptions = {
+			isObserved = false,
+			isAutoFlip = isAutoSnapshot,
+			streak = newStreak,
+			streakBroken = streakBroken,
+		},
+		landedCallback = revealFlipOutcome,
 	})
 end
 
 function CoinFlipUi.SeatStateChanged(args)
 	hasReceivedLiveSeatState = true
+	local previousSeatId = currentSeatId
 	local isSeated = args and args.seatState and args.seatState.isSeated == true
 	currentSeatId = if isSeated then args.seatState.seatId else nil
 	if not isSeated then
@@ -1339,6 +1594,12 @@ function CoinFlipUi.SeatStateChanged(args)
 		awaitingFlipResponse = false
 		currentFlipInProgress = false
 		setAutoFlipEnabled(false)
+		if previousSeatId then
+			EffectSystem:CancelSeatVisual(nil, nil, {
+				seatId = previousSeatId,
+				hide = true,
+			})
+		end
 	end
 	setVisible(isSeated, true)
 	updateTableOverview(args and args.seatState)
@@ -1478,33 +1739,55 @@ local function playFakeActorCoinLook(fakeId, focusPart)
 	end)
 end
 
+local function flushPendingObservedMilestone(seatId)
+	if typeof(seatId) ~= "string" then
+		return
+	end
+	local pending = pendingObservedMilestones[seatId]
+	if not pending then
+		return
+	end
+	pendingObservedMilestones[seatId] = nil
+	EffectSystem:PlayStreakMilestone(nil, nil, pending)
+end
+
 function CoinFlipUi.ObservedFlip(args)
 	if args.userId == LocalPlayer.UserId then
 		return
 	end
+	local seatId = args.seatId
+	-- Flush any unplayed milestone from a rapid previous flip (e.g. max-speed Lucky Reroll / Edge Stand)
+	-- before the new ObservedFlip preempts the previous seat visual.
+	flushPendingObservedMilestone(seatId)
+
+	local celebrationMilestone = getCelebrationMilestone(args)
+	if celebrationMilestone and typeof(seatId) == "string" then
+		local observedMilestone = table.clone(celebrationMilestone)
+		observedMilestone.suppressSfx = true
+		observedMilestone.suppressCameraShake = true
+		pendingObservedMilestones[seatId] = observedMilestone
+	end
+
 	local visual = EffectSystem:PlayCoinFlipVisual(nil, nil, {
-		seatId = args.seatId,
+		seatId = seatId,
 		result = args.result,
 		coinCount = args.coinCount,
 		coinResults = args.coinResults,
 		edgeStand = args.edgeStand,
 		edgeStandCoinIndex = args.edgeStandCoinIndex,
+		luckyCoinReroll = args.luckyCoinReroll,
+		luckyCoinRerollCoinIndex = args.luckyCoinRerollCoinIndex,
+		luckyCoinRerollResult = args.luckyCoinRerollResult,
 		coinId = args.equippedCoin,
 		shouldFollowCamera = false,
 		visualOptions = {
 			isObserved = true,
 			streak = args.streak or 0,
-			isMilestone = getCelebrationMilestone(args) ~= nil,
+			isMilestone = celebrationMilestone ~= nil,
 			playResultSfx = false,
 		},
 		landedCallback = function()
-			local celebrationMilestone = getCelebrationMilestone(args)
-			if celebrationMilestone then
-				celebrationMilestone = table.clone(celebrationMilestone)
-				celebrationMilestone.suppressSfx = true
-				celebrationMilestone.suppressCameraShake = true
-			end
-			EffectSystem:PlayStreakMilestone(nil, nil, celebrationMilestone)
+			flushPendingObservedMilestone(seatId)
 		end,
 	})
 	if args.isFake then

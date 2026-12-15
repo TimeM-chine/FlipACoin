@@ -1,9 +1,12 @@
 local Presets = {}
 
 Presets.DebounceSeconds = 0.75
+Presets.DebounceCleanupSeconds = 12
 
 Presets.NotificationDuration = 2.6
+Presets.TableBonusNotificationDuration = 2.8
 Presets.NotificationColor = Color3.fromRGB(255, 231, 163)
+Presets.TableBonusColor = Color3.fromRGB(255, 238, 148)
 Presets.MinBestStreakAnnouncement = 5
 
 Presets.StreakEffects = {
@@ -21,10 +24,10 @@ Presets.StreakEffects = {
 		sfx = "streak10",
 		vfx = "streak10",
 		cameraShake = {
-			duration = 0.42,
-			amplitude = 0.18,
-			frequency = 22,
-			rotation = 1.2,
+			duration = 0.36,
+			amplitude = 0.14,
+			frequency = 20,
+			rotation = 0.9,
 			fadeOut = true,
 		},
 	},
@@ -32,10 +35,10 @@ Presets.StreakEffects = {
 		sfx = "streak20",
 		vfx = "streak20",
 		cameraShake = {
-			duration = 0.5,
-			amplitude = 0.22,
-			frequency = 24,
-			rotation = 1.5,
+			duration = 0.44,
+			amplitude = 0.18,
+			frequency = 22,
+			rotation = 1.1,
 			fadeOut = true,
 		},
 	},
@@ -61,25 +64,25 @@ Presets.ComboEffects = {
 		announce = false,
 	},
 	perfect = {
-		sfx = "streak5",
+		sfx = "streak7",
 		vfx = "streak5",
 		cameraShake = {
-			duration = 0.28,
-			amplitude = 0.1,
+			duration = 0.24,
+			amplitude = 0.08,
 			frequency = 18,
-			rotation = 0.55,
+			rotation = 0.45,
 			fadeOut = true,
 		},
 		announce = false,
 	},
 	jackpot = {
-		sfx = "bestStreak",
+		sfx = "tableBonus",
 		vfx = "bestStreak",
 		cameraShake = {
-			duration = 0.36,
-			amplitude = 0.14,
+			duration = 0.34,
+			amplitude = 0.12,
 			frequency = 20,
-			rotation = 0.85,
+			rotation = 0.75,
 			fadeOut = true,
 		},
 		announce = true,
@@ -87,15 +90,19 @@ Presets.ComboEffects = {
 }
 
 function Presets.BuildText(player, streak)
-	return `{player.DisplayName} hit {streak} successful flips in a row!`
+	return `{player.DisplayName} hit a {streak} Round Streak!`
 end
 
 function Presets.BuildBestStreakText(player, streak)
-	return `{player.DisplayName} set a new round streak: {streak}!`
+	return `{player.DisplayName} set a new Round Streak record: {streak}!`
 end
 
 function Presets.BuildComboText(player, args)
 	return `{player.DisplayName} hit {args.comboName}: {args.headsCount}/{args.coinCount} Heads!`
+end
+
+function Presets.BuildTableBonusRecipientText(player, audienceReward)
+	return `Table Bonus! {player.DisplayName} hit Perfect Five (5/5) — You got +$ {audienceReward}!`
 end
 
 return Presets

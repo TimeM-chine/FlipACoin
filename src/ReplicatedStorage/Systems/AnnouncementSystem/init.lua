@@ -99,7 +99,7 @@ function AnnouncementSystem:PlayerAdded(sender, player, args)
 	end
 end
 
-function AnnouncementSystem:HandleFlipResolved(sender, player, args)
+function AnnouncementSystem:HandleFlipResolved(sender, player, args, extraMeta)
 	if not IsServer then
 		return
 	end
@@ -111,23 +111,73 @@ function AnnouncementSystem:HandleFlipResolved(sender, player, args)
 	local milestone = args.streakMilestone
 		or self:BuildBestStreakPayload(SENDER, player, args)
 		or self:BuildStreakMilestonePayload(SENDER, player, args)
-	if comboMilestone and comboMilestone.announce == true and (not milestone or milestone.kind ~= "bestStreak") then
-		milestone = comboMilestone
+	if comboMilestone and comboMilestone.announce == true then
+		if comboMilestone.comboKey == "jackpot" or not milestone or milestone.kind ~= "bestStreak" then
+			milestone = comboMilestone
+		end
 	end
 	if not milestone then
 		return
 	end
 
-	local dedupeKey = `{player.UserId}:{milestone.kind or "milestone"}:{milestone.streak or milestone.comboKey or "none"}:{milestone.coinCount or 0}:{milestone.headsCount or 0}`
 	local now = os.clock()
-	if self.recentAnnouncements[dedupeKey] and now - self.recentAnnouncements[dedupeKey] < Presets.DebounceSeconds then
+	for key, timestamp in pairs(self.recentAnnouncements) do
+		if (now - timestamp) > Presets.DebounceCleanupSeconds then
+			self.recentAnnouncements[key] = nil
+		end
+	end
+
+	local isJackpot = milestone.kind == "comboMilestone" and milestone.comboKey == "jackpot"
+	local isFakeActor = args.isFake == true
+	local actorKey = if isFakeActor and typeof(args.fakeId) == "string" then args.fakeId else tostring(player.UserId)
+	local dedupeKey =
+		`{actorKey}:{milestone.kind or "milestone"}:{milestone.streak or milestone.comboKey or "none"}:{milestone.coinCount or 0}:{milestone.headsCount or 0}`
+	if
+		self.recentAnnouncements[dedupeKey]
+		and (now - self.recentAnnouncements[dedupeKey]) < Presets.DebounceSeconds
+	then
 		return
 	end
 	self.recentAnnouncements[dedupeKey] = now
 
-	local audiencePlayers = GetSystemMgr().systems.TableSeatSystem:GetAudiencePlayers(args.seatId)
+	local recipientUserIds = extraMeta and extraMeta.tableJackpotRecipientUserIds or nil
+	local audienceReward = args.tableJackpotAudienceReward or 0
+	local seatSystem = GetSystemMgr().systems.TableSeatSystem
+	local audiencePlayers = seatSystem:GetAudiencePlayers(args.seatId)
+
 	for _, audiencePlayer in ipairs(audiencePlayers) do
-		self.Client:PlayAnnouncement(audiencePlayer, milestone)
+		if isJackpot then
+			if not isFakeActor and audiencePlayer == player then
+				-- Triggerer already receives merged ResultLabel + 3D celebration; skip redundant top banner.
+				continue
+			end
+
+			local isPaidRecipient = not isFakeActor
+				and audienceReward > 0
+				and recipientUserIds ~= nil
+				and recipientUserIds[audiencePlayer.UserId] == true
+			local perPlayerPayload = table.clone(milestone)
+			if isPaidRecipient then
+				perPlayerPayload.text = Presets.BuildTableBonusRecipientText(player, audienceReward)
+				perPlayerPayload.textColor = Presets.TableBonusColor
+				perPlayerPayload.duration = Presets.TableBonusNotificationDuration
+				perPlayerPayload.soundName = "tableBonus"
+				perPlayerPayload.playTableBonusWave = true
+				perPlayerPayload.recipientSeatId = seatSystem:GetPlayerSeatId(audiencePlayer)
+				perPlayerPayload.priorityOverride = 4
+			else
+				-- Unseated observers or fake-actor 5/5 never imply a Table Bonus payout.
+				perPlayerPayload.text = Presets.BuildComboText(player, args)
+				perPlayerPayload.soundName = "notification"
+				perPlayerPayload.playTableBonusWave = false
+				perPlayerPayload.priorityOverride = 3
+			end
+			self.Client:PlayAnnouncement(audiencePlayer, perPlayerPayload)
+		else
+			local perPlayerPayload = table.clone(milestone)
+			perPlayerPayload.soundName = "notification"
+			self.Client:PlayAnnouncement(audiencePlayer, perPlayerPayload)
+		end
 	end
 end
 

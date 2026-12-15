@@ -16,6 +16,7 @@ local Workspace = game:GetService("Workspace")
 local UserInputService = game:GetService("UserInputService")
 
 ---- requires ----
+local Keys = require(Replicated.configs.Keys)
 local Presets = require(script.Presets)
 local RateLimit = require(Replicated.modules.RateLimit)
 local Types = require(Replicated.configs.Types)
@@ -31,6 +32,7 @@ local tableReactionCooldowns = {}
 
 ---- client variables ----
 local LocalPlayer
+local ClientData
 local FirstPersonCamera
 local activeCoinFlipVisuals = {}
 local VisualConfig = Presets.CoinFlipVisuals
@@ -40,6 +42,7 @@ local missingCoinAssetWarnings = {}
 local cameraShakeToken = 0
 local CameraShakeRenderStepName = "StreakMilestoneCameraShake"
 local sceneInteractionConnection
+local settingsObserverSubscription
 local activeDecorationShakes = {}
 local activeHotStreakSpotlights = {}
 local lastTableTapTime = 0
@@ -53,6 +56,8 @@ local EffectSystem = {
 		"PlayInsideEffects",
 		"ToggleInsideEffects",
 		"PlayCoinFlipVisual",
+		"CancelSeatVisual",
+		"PlayTableBonusCelebration",
 		"RefreshPersistentSeatCoins",
 		"GetQaActiveCoinCount",
 	},
@@ -80,6 +85,7 @@ if IsServer then
 else
 	EffectSystem.Server = setmetatable({}, EffectSystem)
 	LocalPlayer = Players.LocalPlayer
+	ClientData = require(Replicated.Systems.ClientData)
 end
 
 function GetSystemMgr()
@@ -96,6 +102,24 @@ function EffectSystem:Init()
 		FirstPersonCamera =
 			require(LocalPlayer:WaitForChild("PlayerScripts"):WaitForChild("Modules"):WaitForChild("FirstPersonCamera"))
 		setupSceneInteractions()
+	end
+end
+
+function EffectSystem:PlayerAdded(sender, player)
+	if IsServer then
+		if sender ~= SENDER then
+			return
+		end
+	else
+		if settingsObserverSubscription then
+			settingsObserverSubscription:Disconnect()
+			settingsObserverSubscription = nil
+		end
+		settingsObserverSubscription = ClientData:ObserveKeys({ Keys.DataKey.settingsData }, function(_, isInitial)
+			if not isInitial then
+				refreshHotStreakSpotlightParticleRates()
+			end
+		end)
 	end
 end
 
@@ -187,7 +211,13 @@ function EffectSystem:RequestTableReaction(sender, player, args)
 			return
 		end
 
-		if not RateLimit.TryConsume(tableReactionCooldowns, player.UserId, SceneInteractionConfig.TableReactionCooldown) then
+		if
+			not RateLimit.TryConsume(
+				tableReactionCooldowns,
+				player.UserId,
+				SceneInteractionConfig.TableReactionCooldown
+			)
+		then
 			return
 		end
 
@@ -217,66 +247,110 @@ function EffectSystem:PlayTableReaction(sender, player, args)
 		return
 	end
 
-	playSfx(SceneInteractionConfig.TableTapSoundName)
+	playSfx(SceneInteractionConfig.TableTapSoundName, { isObserved = true })
 	playTableTapRipple(surfaceEndPos, tableNormal)
 end
 
 ---- [[ Client ]] ----
 function EffectSystem:PlayInsideEffects(container)
+	if not container or not container.Parent then
+		return
+	end
 	local particleRateFactor = SystemMgr.systems.SettingSystem:GetParticleRateFactor()
-	if particleRateFactor == 0 then
+	if particleRateFactor <= 0 then
+		self:ToggleInsideEffects(container, false)
 		return
 	end
 	local nValue = container:FindFirstChild("totalDelay")
 	local totalDelay = nValue and nValue.Value or 0
 
-	task.delay(totalDelay, function()
-		for _, particle in container:GetDescendants() do
-			if particle:IsA("ParticleEmitter") then
-				particle.Rate = math.max(math.floor(particle.Rate * particleRateFactor + 1e-5), 1)
-				if particle:GetAttribute("EmitDelay") then
-					task.delay(particle:GetAttribute("EmitDelay"), function()
-						if particle:GetAttribute("EmitDuration") then
-							particle.Enabled = true
-							task.delay(particle:GetAttribute("EmitDuration"), function()
-								particle.Enabled = false
-							end)
-						else
-							-- particle:Emit(math.ceil(particle.Rate * 0.1))
-							particle:Emit(particle.Rate)
+	local function trigger()
+		if not container.Parent then
+			return
+		end
+		for _, descendant in ipairs(container:GetDescendants()) do
+			if descendant:IsA("ParticleEmitter") then
+				if descendant:GetAttribute("Continuous") == true then
+					local baseRate = descendant:GetAttribute("BaseRate") or descendant.Rate
+					descendant:SetAttribute("BaseRate", baseRate)
+					descendant.Rate = math.max(math.round(baseRate * particleRateFactor), 1)
+					descendant.Enabled = true
+				else
+					local baseEmit = descendant:GetAttribute("EmitCount") or descendant.Rate
+					local scaledEmit = math.max(math.round(baseEmit * particleRateFactor), 1)
+					descendant.Enabled = false
+					local emitDelay = descendant:GetAttribute("EmitDelay")
+					if emitDelay and emitDelay > 0 then
+						task.delay(emitDelay, function()
+							if not descendant.Parent then
+								return
+							end
+							local emitDuration = descendant:GetAttribute("EmitDuration")
+							if emitDuration and emitDuration > 0 then
+								descendant.Rate = scaledEmit
+								descendant.Enabled = true
+								task.delay(emitDuration, function()
+									if descendant.Parent then
+										descendant.Enabled = false
+									end
+								end)
+							else
+								descendant:Emit(scaledEmit)
+							end
+						end)
+					else
+						descendant:Emit(scaledEmit)
+					end
+				end
+			elseif descendant:IsA("Beam") then
+				local emitDelay = descendant:GetAttribute("EmitDelay")
+				if emitDelay and emitDelay > 0 then
+					task.delay(emitDelay, function()
+						if descendant.Parent then
+							descendant.Enabled = true
 						end
 					end)
 				else
-					-- particle:Emit(math.ceil(particle.Rate * 0.1))
-					particle:Emit(particle.Rate)
-				end
-			end
-
-			if particle:IsA("Beam") then
-				if particle:GetAttribute("EmitDelay") then
-					task.delay(particle:GetAttribute("EmitDelay"), function()
-						particle.Enabled = true
-					end)
-				else
-					particle.Enabled = true
+					descendant.Enabled = true
 				end
 
-				if particle:GetAttribute("EmitDuration") then
-					task.delay(particle:GetAttribute("EmitDuration"), function()
-						particle.Enabled = false
-					end)
-				else
-					task.delay(5, function()
-						particle.Enabled = false
+				local emitDuration = descendant:GetAttribute("EmitDuration") or 2
+				task.delay(emitDuration, function()
+					if descendant.Parent then
+						descendant.Enabled = false
+					end
+				end)
+			elseif descendant:IsA("PointLight") then
+				descendant.Enabled = true
+				if descendant.Name ~= "HotStreakGlow" then
+					local initialBrightness = descendant.Brightness
+					local fadeTween = TweenService:Create(
+						descendant,
+						TweenInfo.new(0.55, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+						{ Brightness = 0 }
+					)
+					fadeTween:Play()
+					fadeTween.Completed:Once(function()
+						if descendant.Parent then
+							descendant.Brightness = initialBrightness
+							descendant.Enabled = false
+						end
+						fadeTween:Destroy()
 					end)
 				end
 			end
 		end
-	end)
+	end
+
+	if totalDelay > 0 then
+		task.delay(totalDelay, trigger)
+	else
+		trigger()
+	end
 end
 
 function EffectSystem:ToggleInsideEffects(container, toggle)
-	for _, particle in container:GetDescendants() do
+	for _, particle in ipairs(container:GetDescendants()) do
 		if
 			particle:IsA("ParticleEmitter")
 			or particle:IsA("Beam")
@@ -284,6 +358,56 @@ function EffectSystem:ToggleInsideEffects(container, toggle)
 			or particle:IsA("PointLight")
 		then
 			particle.Enabled = toggle
+		end
+	end
+end
+
+function EffectSystem:CancelSeatVisual(sender, player, args)
+	if IsServer then
+		return
+	end
+	local seatId = args and args.seatId
+	if typeof(seatId) ~= "string" then
+		return
+	end
+	local visual = activeCoinFlipVisuals[seatId]
+	if not visual then
+		return
+	end
+	cancelActiveCoinFlipAnimation(visual)
+	if args.hide == true then
+		hidePersistentCoinVisual(visual)
+	else
+		placePersistentCoinAtRest(visual, seatId, visual.lastResult)
+	end
+end
+
+function EffectSystem:PlayTableBonusCelebration(sender, player, args)
+	if IsServer then
+		return
+	end
+	local tableModel = getTableModel()
+	local tableTop = tableModel and tableModel:FindFirstChild("TableTop")
+	if not tableTop or not tableTop:IsA("BasePart") then
+		return
+	end
+	local tableNormal, halfThickness = getTableSurfaceData(tableTop)
+	local centerAttachment = tableTop:FindFirstChild("TableCenterAttachment")
+	local surfaceCenter = tableTop.Position + (tableNormal * halfThickness)
+	local centerPos = centerAttachment and centerAttachment.WorldPosition or surfaceCenter
+	local ripplePos = centerPos - tableNormal * (centerPos - surfaceCenter):Dot(tableNormal)
+
+	playTableBonusWave(ripplePos, tableNormal)
+	if typeof(args) == "table" and typeof(args.seatId) == "string" then
+		local seatVisual = activeCoinFlipVisuals[args.seatId]
+		if seatVisual then
+			playCoinVisualHighlight(args.seatId, seatVisual, {
+				duration = VisualConfig.MilestoneHighlightDuration,
+				fillColor = VisualConfig.MilestoneHighlightFillColor,
+				outlineColor = VisualConfig.MilestoneHighlightOutlineColor,
+				fillTransparency = VisualConfig.MilestoneHighlightFillTransparency,
+				outlineTransparency = VisualConfig.MilestoneHighlightOutlineTransparency,
+			})
 		end
 	end
 end
@@ -310,11 +434,10 @@ function EffectSystem:PlayCoinFlipVisual(sender, player, args)
 		return
 	end
 	if visual.isFlipping then
-		visual.pendingCoinId = args and args.coinId or visual.pendingCoinId
-		if landedCallback then
-			landedCallback()
+		cancelActiveCoinFlipAnimation(visual)
+		if args and args.coinId and visual.coinId ~= args.coinId then
+			replacePersistentCoinObject(visual, args.coinId)
 		end
-		return visual
 	end
 	if getVisualCoinCount(args) > 1 then
 		return playMultiCoinFlipVisual(visual, seatId, args)
@@ -327,10 +450,12 @@ function EffectSystem:PlayCoinFlipVisual(sender, player, args)
 	local streakPulse = visual.streakPulse
 	local baseCoinSize = getCoinObjectSize(coinObject)
 	local baseShadowSize = shadow.Size
-	local result = args.result == "Tails" and "Tails" or "Heads"
+	local finalResult = args.result == "Tails" and "Tails" or "Heads"
+	local luckyReroll = args.luckyCoinReroll == true and args.luckyCoinRerollCoinIndex == 1
+	local initialResult = if luckyReroll then "Tails" else finalResult
 	local edgeStand = args.edgeStand == true
 	local restSpinRadians = getRandomRestSpinRadians()
-	local finalRotation = math.rad(VisualConfig.SpinTurns * 360) + (result == "Tails" and math.pi or 0)
+	local finalRotation = math.rad(VisualConfig.SpinTurns * 360) + (initialResult == "Tails" and math.pi or 0)
 	local airborneRotation = finalRotation
 	local startPos, endPos, tableNormal, surfaceEndPos, flipAxisWorld = getFlipPositions(seatId)
 	if not startPos or not endPos or not tableNormal or not surfaceEndPos then
@@ -340,16 +465,24 @@ function EffectSystem:PlayCoinFlipVisual(sender, player, args)
 		end
 		return
 	end
-	local flatWorldRot = if edgeStand
+	local initialFlatWorldRot = if edgeStand and not luckyReroll
 		then buildEdgeStandCoinWorldRotation(tableNormal, flipAxisWorld, restSpinRadians)
-		else buildFlatCoinWorldRotation(tableNormal, flipAxisWorld, result, restSpinRadians)
-	local endPosFlat = resolveFlatLandWorldPosition(surfaceEndPos, tableNormal, flatWorldRot, visual.coin)
-	startPos = endPosFlat
-	endPos = endPosFlat
+		else buildFlatCoinWorldRotation(tableNormal, flipAxisWorld, initialResult, restSpinRadians)
+	local finalFlatWorldRot = if edgeStand
+		then buildEdgeStandCoinWorldRotation(tableNormal, flipAxisWorld, restSpinRadians)
+		else buildFlatCoinWorldRotation(tableNormal, flipAxisWorld, finalResult, restSpinRadians)
+	local initialEndPosFlat = resolveFlatLandWorldPosition(surfaceEndPos, tableNormal, initialFlatWorldRot, visual.coin)
+	local finalEndPosFlat = if luckyReroll
+		then resolveFlatLandWorldPosition(surfaceEndPos, tableNormal, finalFlatWorldRot, visual.coin)
+		else initialEndPosFlat
+	startPos = initialEndPosFlat
+	endPos = initialEndPosFlat
 
 	shadow.Size = baseShadowSize
 	shadow.Transparency = VisualConfig.ShadowBaseTransparency
 
+	visual.flipToken = (visual.flipToken or 0) + 1
+	local flipToken = visual.flipToken
 	visual.baseShadowSize = baseShadowSize
 	visual.shouldFollowCamera = args.shouldFollowCamera == true
 	visual.isFlipping = true
@@ -364,35 +497,84 @@ function EffectSystem:PlayCoinFlipVisual(sender, player, args)
 	local shadowPos = surfaceEndPos + (tableNormal * ((baseShadowSize.X * 0.5) + VisualConfig.ShadowSurfaceGap))
 	local visualOptions = args.visualOptions
 	local isObservedFlip = visualOptions and visualOptions.isObserved == true
+	local isAutoFlip = visualOptions and visualOptions.isAutoFlip == true
 	local isObservedMilestone = visualOptions and visualOptions.isMilestone == true
 	local observedStreak = visualOptions and (visualOptions.streak or 0) or 0
-	local edgeStandCoinIndex = args.edgeStand == true and args.edgeStandCoinIndex or nil
 	local shouldPlayResultSfx = not visualOptions or visualOptions.playResultSfx ~= false
+	local sfxContext = {
+		isObserved = isObservedFlip,
+		isAutoFlip = isAutoFlip,
+		streak = observedStreak,
+	}
 	local shouldShowObservedStreakPulse = isObservedFlip
-		and result == "Heads"
+		and finalResult == "Heads"
 		and (observedStreak >= VisualConfig.StreakPulseMinimum or isObservedMilestone)
 	local shouldShowObservedHighlight = isObservedFlip
 		and not isObservedMilestone
 		and observedStreak >= VisualConfig.ObservedHighlightMinimum
-	local shouldShowEdgeStandHighlight = edgeStand
 
-	local startWorldRot =
-		buildAirborneCoinWorldRotation(tableNormal, flipAxisWorld, bankReference, 0, finalRotation, 0, flatWorldRot)
+	local startWorldRot = buildAirborneCoinWorldRotation(
+		tableNormal,
+		flipAxisWorld,
+		bankReference,
+		0,
+		finalRotation,
+		0,
+		initialFlatWorldRot
+	)
 	pivotCoinVisual(visual, CFrame.new(startPos) * startWorldRot)
 	shadow.CFrame = CFrame.new(startPos.X, shadowPos.Y, startPos.Z) * CoinVisualBaseRot
-	playSfx("coinToss")
-	playTimedSfx("coinSpin", airborneDuration + VisualConfig.LandingDuration)
+	playSfx("coinToss", sfxContext)
+	playTimedSfx("coinSpin", airborneDuration + VisualConfig.LandingDuration, sfxContext)
+	local extraSpecialDuration = (if luckyReroll then VisualConfig.LuckyRerollDuration else 0)
+		+ (if edgeStand then VisualConfig.EdgeStandWobbleDuration else 0)
 	if visual.shouldFollowCamera then
 		FirstPersonCamera.FollowCoin(visual.focusPart, {
-			duration = airborneDuration + VisualConfig.LandingDuration + (VisualConfig.ResultRevealDelay or 0) + 0.08,
+			duration = airborneDuration
+				+ VisualConfig.LandingDuration
+				+ extraSpecialDuration
+				+ (VisualConfig.ResultRevealDelay or 0)
+				+ 0.08,
 		})
+	end
+
+	local function completeSingleFlip()
+		if visual.flipToken ~= flipToken then
+			return
+		end
+		visual.isFlipping = false
+		visual.lastResult = finalResult
+		visual.lastRestSpinRadians = restSpinRadians
+		if visual.shouldFollowCamera then
+			FirstPersonCamera.ReturnToFirstPerson(visual.focusPart)
+		end
+		visual.shouldFollowCamera = false
+		if shouldPlayResultSfx and not edgeStand then
+			if finalResult == "Heads" then
+				playSfx("headsWin", sfxContext)
+			elseif visualOptions and visualOptions.streakBroken == true then
+				playSfx("streakBreak", sfxContext)
+			else
+				playSfx("tailsLose", sfxContext)
+			end
+		end
+		refreshPendingCoinVisual(visual, seatId)
+		if landedCallback then
+			task.delay(VisualConfig.ResultRevealDelay or 0, function()
+				if visual.flipToken ~= flipToken then
+					return
+				end
+				landedCallback()
+			end)
+		end
 	end
 
 	visual.connection = RunService.RenderStepped:Connect(function()
 		local currentVisual = activeCoinFlipVisuals[seatId]
-		if currentVisual ~= visual then
+		if currentVisual ~= visual or visual.flipToken ~= flipToken then
 			if visual.connection then
 				visual.connection:Disconnect()
+				visual.connection = nil
 			end
 			return
 		end
@@ -415,7 +597,7 @@ function EffectSystem:PlayCoinFlipVisual(sender, player, args)
 			flipAngle,
 			finalRotation,
 			bankAngle,
-			flatWorldRot
+			initialFlatWorldRot
 		)
 		local coinCFrame = CFrame.new(position) * coinWorldRot
 		pivotCoinVisual(visual, coinCFrame)
@@ -430,17 +612,30 @@ function EffectSystem:PlayCoinFlipVisual(sender, player, args)
 		visual.connection:Disconnect()
 		visual.connection = nil
 
-		local pulseColor = getLandingPulseColor(result, isObservedFlip)
-		local landingPulseOptions = getLandingPulseOptions(result, isObservedFlip)
-		playSfx("coinLand")
+		playSfx("coinLand", sfxContext)
+		local pulseColor = if edgeStand
+			then VisualConfig.EdgeStandPulseColor
+			else getLandingPulseColor(initialResult, isObservedFlip)
+		local landingPulseOptions = getLandingPulseOptions(initialResult, isObservedFlip, isAutoFlip)
 		playLandingPulse(landingPulse, shadowPos, pulseColor, landingPulseOptions)
-		playCoinLandingBurst(surfaceEndPos, tableNormal, result, visual)
+		if not luckyReroll then
+			playCoinLandingBurst(surfaceEndPos, tableNormal, initialResult, visual)
+		end
+		if not isObservedFlip and not edgeStand and not luckyReroll and finalResult == "Heads" then
+			playCoinVisualHighlight(seatId, visual, {
+				duration = VisualConfig.HeadsHighlightDuration,
+				fillColor = VisualConfig.HeadsHighlightFillColor,
+				outlineColor = VisualConfig.HeadsHighlightOutlineColor,
+				fillTransparency = VisualConfig.HeadsHighlightFillTransparency,
+				outlineTransparency = VisualConfig.HeadsHighlightOutlineTransparency,
+			})
+		end
 		if shouldShowObservedStreakPulse then
 			playLandingPulse(streakPulse, shadowPos, VisualConfig.StreakPulseColor, {
 				startSize = VisualConfig.StreakPulseStartSize,
 				endSize = getObservedStreakPulseEndSize(observedStreak),
 				duration = VisualConfig.StreakPulseDuration,
-				transparency = 0.22,
+				transparency = 0.24,
 			})
 		end
 		if shouldShowObservedHighlight then
@@ -452,73 +647,70 @@ function EffectSystem:PlayCoinFlipVisual(sender, player, args)
 				outlineTransparency = VisualConfig.ObservedHighlightOutlineTransparency,
 			})
 		end
-		if shouldShowEdgeStandHighlight then
-			playCoinVisualHighlight(seatId, visual, {
-				duration = VisualConfig.MilestoneHighlightDuration,
-				fillColor = VisualConfig.MilestoneHighlightFillColor,
-				outlineColor = VisualConfig.MilestoneHighlightOutlineColor,
-				fillTransparency = VisualConfig.MilestoneHighlightFillTransparency,
-				outlineTransparency = VisualConfig.MilestoneHighlightOutlineTransparency,
-			})
+
+		if luckyReroll then
+			playLuckyCoinRerollBounce(visual, flipToken, seatId, {
+				coinVisual = visual,
+				initialEndPosFlat = initialEndPosFlat,
+				initialFlatWorldRot = initialFlatWorldRot,
+				finalEndPosFlat = finalEndPosFlat,
+				finalFlatWorldRot = finalFlatWorldRot,
+				finalResult = finalResult,
+				tableNormal = tableNormal,
+				surfaceEndPos = surfaceEndPos,
+				flipAxisWorld = flipAxisWorld,
+				baseCoinSize = baseCoinSize,
+				baseShadowSize = baseShadowSize,
+				shadowPos = shadowPos,
+				isObservedFlip = isObservedFlip,
+				isAutoFlip = isAutoFlip,
+				shouldPlayResultSfx = shouldPlayResultSfx,
+				sfxContext = sfxContext,
+			}, function()
+				if edgeStand then
+					playEdgeStandWobble(visual, flipToken, seatId, {
+						coinVisual = visual,
+						endPosFlat = finalEndPosFlat,
+						flatWorldRot = finalFlatWorldRot,
+						tableNormal = tableNormal,
+						surfaceEndPos = surfaceEndPos,
+						shadowPos = shadowPos,
+						baseShadowSize = baseShadowSize,
+						shouldPlayResultSfx = shouldPlayResultSfx,
+						sfxContext = sfxContext,
+					}, completeSingleFlip)
+				else
+					completeSingleFlip()
+				end
+			end)
+			return
 		end
 
-		local settleCFrame = Instance.new("CFrameValue")
-		settleCFrame.Value = getCoinObjectPivot(visual.coin)
-		visual.settleCFrame = settleCFrame
-		visual.settleConnection = settleCFrame:GetPropertyChangedSignal("Value"):Connect(function()
-			pivotCoinVisual(visual, settleCFrame.Value)
-		end)
+		if edgeStand then
+			playEdgeStandWobble(visual, flipToken, seatId, {
+				coinVisual = visual,
+				endPosFlat = finalEndPosFlat,
+				flatWorldRot = finalFlatWorldRot,
+				tableNormal = tableNormal,
+				surfaceEndPos = surfaceEndPos,
+				shadowPos = shadowPos,
+				baseShadowSize = baseShadowSize,
+				shouldPlayResultSfx = shouldPlayResultSfx,
+				sfxContext = sfxContext,
+			}, completeSingleFlip)
+			return
+		end
 
-		local settleTween = TweenService:Create(
-			settleCFrame,
-			TweenInfo.new(VisualConfig.LandingDuration, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-			{
-				Value = CFrame.new(endPosFlat) * flatWorldRot,
-			}
+		playFlatSettleTween(
+			visual,
+			visual,
+			flipToken,
+			finalEndPosFlat,
+			finalFlatWorldRot,
+			shadowPos,
+			baseShadowSize,
+			completeSingleFlip
 		)
-		visual.settleTween = settleTween
-		settleTween:Play()
-
-		local shadowEndFlat = Vector3.new(endPosFlat.X, shadowPos.Y, endPosFlat.Z)
-		local shadowTween = TweenService:Create(
-			shadow,
-			TweenInfo.new(VisualConfig.LandingDuration, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-			{
-				CFrame = CFrame.new(shadowEndFlat) * CoinVisualBaseRot,
-				Size = baseShadowSize,
-				Transparency = VisualConfig.ShadowBaseTransparency,
-			}
-		)
-		shadowTween:Play()
-
-		settleTween.Completed:Once(function(playbackState)
-			if playbackState ~= Enum.PlaybackState.Completed then
-				return
-			end
-			if visual.settleConnection then
-				visual.settleConnection:Disconnect()
-				visual.settleConnection = nil
-			end
-			if visual.settleCFrame then
-				visual.settleCFrame:Destroy()
-				visual.settleCFrame = nil
-			end
-			visual.settleTween = nil
-			visual.isFlipping = false
-			visual.lastResult = result
-			visual.lastRestSpinRadians = restSpinRadians
-			if visual.shouldFollowCamera then
-				FirstPersonCamera.ReturnToFirstPerson(visual.focusPart)
-			end
-			visual.shouldFollowCamera = false
-			if shouldPlayResultSfx and not edgeStand then
-				playSfx(result == "Heads" and "headsWin" or "tailsLose")
-			end
-			refreshPendingCoinVisual(visual, seatId)
-			if landedCallback then
-				task.delay(VisualConfig.ResultRevealDelay or 0, landedCallback)
-			end
-		end)
 	end)
 
 	return visual
@@ -533,10 +725,17 @@ function playMultiCoinFlipVisual(visual, seatId, args)
 	local visualOptions = args.visualOptions
 	local overallResult = args.result == "Tails" and "Tails" or "Heads"
 	local isObservedFlip = visualOptions and visualOptions.isObserved == true
+	local isAutoFlip = visualOptions and visualOptions.isAutoFlip == true
 	local isObservedMilestone = visualOptions and visualOptions.isMilestone == true
 	local observedStreak = visualOptions and (visualOptions.streak or 0) or 0
 	local edgeStandCoinIndex = args.edgeStand == true and args.edgeStandCoinIndex or nil
+	local luckyRerollCoinIndex = args.luckyCoinReroll == true and args.luckyCoinRerollCoinIndex or nil
 	local shouldPlayResultSfx = not visualOptions or visualOptions.playResultSfx ~= false
+	local sfxContext = {
+		isObserved = isObservedFlip,
+		isAutoFlip = isAutoFlip,
+		streak = observedStreak,
+	}
 	local shouldShowObservedStreakPulse = isObservedFlip
 		and overallResult == "Heads"
 		and (observedStreak >= VisualConfig.StreakPulseMinimum or isObservedMilestone)
@@ -561,12 +760,16 @@ function playMultiCoinFlipVisual(visual, seatId, args)
 		end
 
 		applyTemporaryMultiCoinScale(coinVisual, coinCount)
-		local result = getVisualCoinResult(args, coinIndex)
+		local baseCoinSize = getCoinObjectSize(coinVisual.coin)
+		local coinDiameter = math.max(baseCoinSize.X, baseCoinSize.Z)
+		local finalResult = getVisualCoinResult(args, coinIndex)
+		local isLuckyRerollCoin = luckyRerollCoinIndex == coinIndex
+		local initialResult = if isLuckyRerollCoin then "Tails" else finalResult
 		local edgeStand = coinIndex == edgeStandCoinIndex
 		local restSpinRadians = getRandomRestSpinRadians()
-		local finalRotation = math.rad(VisualConfig.SpinTurns * 360) + (result == "Tails" and math.pi or 0)
+		local finalRotation = math.rad(VisualConfig.SpinTurns * 360) + (initialResult == "Tails" and math.pi or 0)
 		local startPos, endPos, tableNormal, surfaceEndPos, flipAxisWorld =
-			getFlipPositions(seatId, coinIndex, coinCount)
+			getFlipPositions(seatId, coinIndex, coinCount, coinDiameter)
 		if not startPos or not endPos or not tableNormal or not surfaceEndPos or not flipAxisWorld then
 			clearTransientCoinVisuals(visual)
 			hidePersistentCoinVisual(visual)
@@ -576,13 +779,19 @@ function playMultiCoinFlipVisual(visual, seatId, args)
 			return visual
 		end
 
-		local baseCoinSize = getCoinObjectSize(coinVisual.coin)
 		local baseShadowSize = coinVisual.shadow.Size
-		local flatWorldRot = if edgeStand
+		local initialFlatWorldRot = if edgeStand and not isLuckyRerollCoin
 			then buildEdgeStandCoinWorldRotation(tableNormal, flipAxisWorld, restSpinRadians)
-			else buildFlatCoinWorldRotation(tableNormal, flipAxisWorld, result, restSpinRadians)
-		local endPosFlat = resolveFlatLandWorldPosition(surfaceEndPos, tableNormal, flatWorldRot, coinVisual.coin)
-		local travel = endPosFlat - startPos
+			else buildFlatCoinWorldRotation(tableNormal, flipAxisWorld, initialResult, restSpinRadians)
+		local finalFlatWorldRot = if edgeStand
+			then buildEdgeStandCoinWorldRotation(tableNormal, flipAxisWorld, restSpinRadians)
+			else buildFlatCoinWorldRotation(tableNormal, flipAxisWorld, finalResult, restSpinRadians)
+		local initialEndPosFlat =
+			resolveFlatLandWorldPosition(surfaceEndPos, tableNormal, initialFlatWorldRot, coinVisual.coin)
+		local finalEndPosFlat = if isLuckyRerollCoin
+			then resolveFlatLandWorldPosition(surfaceEndPos, tableNormal, finalFlatWorldRot, coinVisual.coin)
+			else initialEndPosFlat
+		local travel = initialEndPosFlat - startPos
 		local arcHeight = math.max(VisualConfig.ArcHeight, travel.Magnitude * VisualConfig.ArcHeightTravelFactor)
 		local travelFlat = travel - tableNormal * travel:Dot(tableNormal)
 		local bankReference = travelFlat.Magnitude > 1e-4 and travelFlat.Unit or flipAxisWorld:Cross(tableNormal).Unit
@@ -592,22 +801,33 @@ function playMultiCoinFlipVisual(visual, seatId, args)
 		coinVisual.shadow.Transparency = VisualConfig.ShadowBaseTransparency
 		coinVisual.baseShadowSize = baseShadowSize
 
-		local startWorldRot =
-			buildAirborneCoinWorldRotation(tableNormal, flipAxisWorld, bankReference, 0, finalRotation, 0, flatWorldRot)
+		local startWorldRot = buildAirborneCoinWorldRotation(
+			tableNormal,
+			flipAxisWorld,
+			bankReference,
+			0,
+			finalRotation,
+			0,
+			initialFlatWorldRot
+		)
 		pivotCoinVisual(coinVisual, CFrame.new(startPos) * startWorldRot)
 		coinVisual.shadow.CFrame = CFrame.new(startPos.X, shadowPos.Y, startPos.Z) * CoinVisualBaseRot
 
 		table.insert(states, {
 			coinVisual = coinVisual,
-			result = result,
+			initialResult = initialResult,
+			result = finalResult,
+			isLuckyReroll = isLuckyRerollCoin,
 			restSpinRadians = restSpinRadians,
 			finalRotation = finalRotation,
 			startPos = startPos,
-			endPosFlat = endPosFlat,
+			initialEndPosFlat = initialEndPosFlat,
+			endPosFlat = finalEndPosFlat,
 			tableNormal = tableNormal,
 			surfaceEndPos = surfaceEndPos,
 			flipAxisWorld = flipAxisWorld,
-			flatWorldRot = flatWorldRot,
+			initialFlatWorldRot = initialFlatWorldRot,
+			flatWorldRot = finalFlatWorldRot,
 			travel = travel,
 			arcHeight = arcHeight,
 			bankReference = bankReference,
@@ -627,24 +847,35 @@ function playMultiCoinFlipVisual(visual, seatId, args)
 	end
 
 	local primaryState = getPrimaryMultiCoinState(states)
+	visual.flipToken = (visual.flipToken or 0) + 1
+	local flipToken = visual.flipToken
 	visual.shouldFollowCamera = args.shouldFollowCamera == true
 	visual.isFlipping = true
 
 	local startTime = os.clock()
 	local airborneDuration = VisualConfig.TravelDuration
-	playSfx("coinToss")
-	playTimedSfx("coinSpin", airborneDuration + VisualConfig.LandingDuration)
+	local hasLuckyReroll = luckyRerollCoinIndex ~= nil
+	local hasEdgeStand = edgeStandCoinIndex ~= nil
+	local extraSpecialDuration = (if hasLuckyReroll then VisualConfig.LuckyRerollDuration else 0)
+		+ (if hasEdgeStand then VisualConfig.EdgeStandWobbleDuration else 0)
+	playSfx("coinToss", sfxContext)
+	playTimedSfx("coinSpin", airborneDuration + VisualConfig.LandingDuration, sfxContext)
 	if visual.shouldFollowCamera then
 		FirstPersonCamera.FollowCoin(primaryState.coinVisual.focusPart, {
-			duration = airborneDuration + VisualConfig.LandingDuration + (VisualConfig.ResultRevealDelay or 0) + 0.08,
+			duration = airborneDuration
+				+ VisualConfig.LandingDuration
+				+ extraSpecialDuration
+				+ (VisualConfig.ResultRevealDelay or 0)
+				+ 0.08,
 		})
 	end
 
 	visual.connection = RunService.RenderStepped:Connect(function()
 		local currentVisual = activeCoinFlipVisuals[seatId]
-		if currentVisual ~= visual then
+		if currentVisual ~= visual or visual.flipToken ~= flipToken then
 			if visual.connection then
 				visual.connection:Disconnect()
+				visual.connection = nil
 			end
 			return
 		end
@@ -667,7 +898,7 @@ function playMultiCoinFlipVisual(visual, seatId, args)
 				flipAngle,
 				state.finalRotation,
 				bankAngle,
-				state.flatWorldRot
+				state.initialFlatWorldRot
 			)
 			local coinCFrame = CFrame.new(position) * coinWorldRot
 			pivotCoinVisual(state.coinVisual, coinCFrame)
@@ -686,22 +917,24 @@ function playMultiCoinFlipVisual(visual, seatId, args)
 
 		visual.connection:Disconnect()
 		visual.connection = nil
-		playSfx("coinLand")
+		playSfx("coinLand", sfxContext)
 
 		for _, state in ipairs(states) do
-			local pulseColor = getLandingPulseColor(state.result, isObservedFlip)
-			local landingPulseOptions = getLandingPulseOptions(state.result, isObservedFlip)
+			local pulseColor = if state.edgeStand
+				then VisualConfig.EdgeStandPulseColor
+				else getLandingPulseColor(state.initialResult, isObservedFlip)
+			local landingPulseOptions = getLandingPulseOptions(state.initialResult, isObservedFlip, isAutoFlip)
 			playLandingPulse(state.coinVisual.landingPulse, state.shadowPos, pulseColor, landingPulseOptions)
-			if state.isPrimary then
-				playCoinLandingBurst(state.surfaceEndPos, state.tableNormal, state.result, state.coinVisual)
+			if state.isPrimary and not state.isLuckyReroll then
+				playCoinLandingBurst(state.surfaceEndPos, state.tableNormal, state.initialResult, state.coinVisual)
 			end
-			if state.edgeStand then
+			if not isObservedFlip and not state.edgeStand and not state.isLuckyReroll and state.result == "Heads" then
 				playCoinVisualHighlight(seatId, state.coinVisual, {
-					duration = VisualConfig.MilestoneHighlightDuration,
-					fillColor = VisualConfig.MilestoneHighlightFillColor,
-					outlineColor = VisualConfig.MilestoneHighlightOutlineColor,
-					fillTransparency = VisualConfig.MilestoneHighlightFillTransparency,
-					outlineTransparency = VisualConfig.MilestoneHighlightOutlineTransparency,
+					duration = VisualConfig.HeadsHighlightDuration,
+					fillColor = VisualConfig.HeadsHighlightFillColor,
+					outlineColor = VisualConfig.HeadsHighlightOutlineColor,
+					fillTransparency = VisualConfig.HeadsHighlightFillTransparency,
+					outlineTransparency = VisualConfig.HeadsHighlightOutlineTransparency,
 				})
 			end
 		end
@@ -715,7 +948,7 @@ function playMultiCoinFlipVisual(visual, seatId, args)
 					startSize = VisualConfig.StreakPulseStartSize,
 					endSize = getObservedStreakPulseEndSize(observedStreak),
 					duration = VisualConfig.StreakPulseDuration,
-					transparency = 0.22,
+					transparency = 0.24,
 				}
 			)
 		end
@@ -731,6 +964,9 @@ function playMultiCoinFlipVisual(visual, seatId, args)
 
 		local completedSettles = 0
 		local function finishSettle()
+			if visual.flipToken ~= flipToken then
+				return
+			end
 			completedSettles += 1
 			if completedSettles < #states then
 				return
@@ -744,71 +980,85 @@ function playMultiCoinFlipVisual(visual, seatId, args)
 			end
 			visual.shouldFollowCamera = false
 			if shouldPlayResultSfx and args.edgeStand ~= true then
-				playSfx(overallResult == "Heads" and "headsWin" or "tailsLose")
+				if overallResult == "Heads" then
+					playSfx("headsWin", sfxContext)
+				elseif visualOptions and visualOptions.streakBroken == true then
+					playSfx("streakBreak", sfxContext)
+				else
+					playSfx("tailsLose", sfxContext)
+				end
 			end
 			refreshPendingCoinVisual(visual, seatId)
 			if landedCallback then
-				task.delay(VisualConfig.ResultRevealDelay or 0, landedCallback)
+				task.delay(VisualConfig.ResultRevealDelay or 0, function()
+					if visual.flipToken ~= flipToken then
+						return
+					end
+					landedCallback()
+				end)
 			end
 		end
 
 		for _, state in ipairs(states) do
-			local settleCFrame = Instance.new("CFrameValue")
-			settleCFrame.Value = getCoinObjectPivot(state.coinVisual.coin)
-			state.settleCFrame = settleCFrame
-			state.settleConnection = settleCFrame:GetPropertyChangedSignal("Value"):Connect(function()
-				pivotCoinVisual(state.coinVisual, settleCFrame.Value)
-			end)
-			if state.isPrimary then
-				visual.settleCFrame = settleCFrame
-				visual.settleConnection = state.settleConnection
+			if state.isLuckyReroll then
+				playLuckyCoinRerollBounce(visual, flipToken, seatId, {
+					coinVisual = state.coinVisual,
+					initialEndPosFlat = state.initialEndPosFlat,
+					initialFlatWorldRot = state.initialFlatWorldRot,
+					finalEndPosFlat = state.endPosFlat,
+					finalFlatWorldRot = state.flatWorldRot,
+					finalResult = state.result,
+					tableNormal = state.tableNormal,
+					surfaceEndPos = state.surfaceEndPos,
+					flipAxisWorld = state.flipAxisWorld,
+					baseCoinSize = state.baseCoinSize,
+					baseShadowSize = state.baseShadowSize,
+					shadowPos = state.shadowPos,
+					isObservedFlip = isObservedFlip,
+					isAutoFlip = isAutoFlip,
+					shouldPlayResultSfx = shouldPlayResultSfx,
+					sfxContext = sfxContext,
+				}, function()
+					if state.edgeStand then
+						playEdgeStandWobble(visual, flipToken, seatId, {
+							coinVisual = state.coinVisual,
+							endPosFlat = state.endPosFlat,
+							flatWorldRot = state.flatWorldRot,
+							tableNormal = state.tableNormal,
+							surfaceEndPos = state.surfaceEndPos,
+							shadowPos = state.shadowPos,
+							baseShadowSize = state.baseShadowSize,
+							shouldPlayResultSfx = shouldPlayResultSfx,
+							sfxContext = sfxContext,
+						}, finishSettle)
+					else
+						finishSettle()
+					end
+				end)
+			elseif state.edgeStand then
+				playEdgeStandWobble(visual, flipToken, seatId, {
+					coinVisual = state.coinVisual,
+					endPosFlat = state.endPosFlat,
+					flatWorldRot = state.flatWorldRot,
+					tableNormal = state.tableNormal,
+					surfaceEndPos = state.surfaceEndPos,
+					shadowPos = state.shadowPos,
+					baseShadowSize = state.baseShadowSize,
+					shouldPlayResultSfx = shouldPlayResultSfx,
+					sfxContext = sfxContext,
+				}, finishSettle)
+			else
+				playFlatSettleTween(
+					visual,
+					state.coinVisual,
+					flipToken,
+					state.endPosFlat,
+					state.flatWorldRot,
+					state.shadowPos,
+					state.baseShadowSize,
+					finishSettle
+				)
 			end
-
-			local settleTween = TweenService:Create(
-				settleCFrame,
-				TweenInfo.new(VisualConfig.LandingDuration, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-				{
-					Value = CFrame.new(state.endPosFlat) * state.flatWorldRot,
-				}
-			)
-			state.settleTween = settleTween
-			if state.isPrimary then
-				visual.settleTween = settleTween
-			end
-			settleTween:Play()
-
-			local shadowEndFlat = Vector3.new(state.endPosFlat.X, state.shadowPos.Y, state.endPosFlat.Z)
-			local shadowTween = TweenService:Create(
-				state.coinVisual.shadow,
-				TweenInfo.new(VisualConfig.LandingDuration, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-				{
-					CFrame = CFrame.new(shadowEndFlat) * CoinVisualBaseRot,
-					Size = state.baseShadowSize,
-					Transparency = VisualConfig.ShadowBaseTransparency,
-				}
-			)
-			shadowTween:Play()
-
-			settleTween.Completed:Once(function(playbackState)
-				if playbackState ~= Enum.PlaybackState.Completed then
-					return
-				end
-				if state.settleConnection then
-					state.settleConnection:Disconnect()
-					state.settleConnection = nil
-				end
-				if state.settleCFrame then
-					state.settleCFrame:Destroy()
-					state.settleCFrame = nil
-				end
-				state.settleTween = nil
-				if state.isPrimary then
-					visual.settleConnection = nil
-					visual.settleCFrame = nil
-					visual.settleTween = nil
-				end
-				finishSettle()
-			end)
 		end
 	end)
 
@@ -838,7 +1088,7 @@ function EffectSystem:RefreshPersistentSeatCoins(sender, player, args)
 	refreshHotStreakSpotlights(args.seatDisplayEntries)
 
 	for seatId, visual in pairs(activeCoinFlipVisuals) do
-		if not occupiedSeats[seatId] and not visual.isFlipping then
+		if not occupiedSeats[seatId] then
 			hidePersistentCoinVisual(visual)
 		end
 	end
@@ -865,7 +1115,10 @@ function EffectSystem:PlayStreakMilestone(sender, player, args)
 	end
 
 	if args.suppressSfx ~= true then
-		playSfx(args.sfx)
+		playSfx(args.sfx, {
+			streak = args.streak,
+			isAutoFlip = args.isAutoFlip,
+		})
 	end
 	local playedVfx = playStreakMilestoneVfx(args.seatId, args.vfx, args.lifeTime)
 	if playedVfx then
@@ -1033,7 +1286,7 @@ function resolveFlatLandWorldPosition(surfaceEndPos, tableNormal, flatWorldRot, 
 	return surfacePosition + n * (lift + VisualConfig.CoinSurfaceGap)
 end
 
-function getFlipPositions(seatId, coinIndex, coinCount)
+function getFlipPositions(seatId, coinIndex, coinCount, coinDiameter)
 	local seatRecord = getSeatRecord(seatId)
 	local tableModel = seatRecord and seatRecord.tableModel or getTableModel()
 	local tableTop = tableModel and tableModel:FindFirstChild("TableTop")
@@ -1079,7 +1332,16 @@ function getFlipPositions(seatId, coinIndex, coinCount)
 		surfaceEndPos = landingAnchorPosition - tableNormal * (landingAnchorPosition - surfaceCenter):Dot(tableNormal)
 	end
 	if coinCount and coinCount > 1 and coinIndex then
-		surfaceEndPos = getFanSurfaceEndPosition(actorStartPos, surfaceEndPos, tableNormal, coinIndex, coinCount)
+		surfaceEndPos = getFanSurfaceEndPosition(
+			actorStartPos,
+			surfaceEndPos,
+			tableNormal,
+			coinIndex,
+			coinCount,
+			coinDiameter,
+			tableTop,
+			surfaceCenter
+		)
 	end
 
 	local landingOutward = surfaceEndPos - surfaceCenter
@@ -1105,19 +1367,60 @@ function getFlipPositions(seatId, coinIndex, coinCount)
 	return startPos, endPos, tableNormal, surfaceEndPos, flipAxisWorld
 end
 
-function getFanSurfaceEndPosition(actorStartPos, centerSurfaceEndPos, tableNormal, coinIndex, coinCount)
+function getFanSurfaceEndPosition(
+	actorStartPos,
+	centerSurfaceEndPos,
+	tableNormal,
+	coinIndex,
+	coinCount,
+	coinDiameter,
+	tableTop,
+	surfaceCenter
+)
 	local n = tableNormal.Unit
 	local actorSurfacePos = actorStartPos - n * (actorStartPos - centerSurfaceEndPos):Dot(n)
-	local centerAxis = projectVectorToPlane(centerSurfaceEndPos - actorSurfacePos, n)
-	if centerAxis.Magnitude < 0.001 then
+	local inwardAxis = projectVectorToPlane(centerSurfaceEndPos - actorSurfacePos, n)
+	if inwardAxis.Magnitude < 0.001 then
 		return centerSurfaceEndPos
 	end
 
-	local maxIndexOffset = math.max((coinCount - 1) * 0.5, 1)
-	local angleStep = math.min(VisualConfig.MultiCoinFanAngleStep, VisualConfig.MultiCoinFanMaxAngle / maxIndexOffset)
-	local angleOffset = (coinIndex - ((coinCount + 1) * 0.5)) * angleStep
-	local rotatedAxis = CFrame.fromAxisAngle(n, angleOffset):VectorToWorldSpace(centerAxis.Unit)
-	return actorSurfacePos + rotatedAxis * centerAxis.Magnitude
+	local inwardUnit = inwardAxis.Unit
+	local rightUnit = inwardUnit:Cross(n)
+	if rightUnit.Magnitude < 1e-4 then
+		return centerSurfaceEndPos
+	end
+	rightUnit = rightUnit.Unit
+
+	local offsets = VisualConfig.MultiCoinFanOffsets and VisualConfig.MultiCoinFanOffsets[coinCount]
+	local candidatePos
+	if offsets and offsets[coinIndex] then
+		local layoutEntry = offsets[coinIndex]
+		local nominalDiameter = VisualConfig.MultiCoinNominalDiameter * getMultiCoinVisualScale(coinCount)
+		local actualDiameter = coinDiameter or nominalDiameter
+		local minClearance = VisualConfig.MultiCoinMinClearance
+		local scaleFactor = math.max(1, (actualDiameter + minClearance) / math.max(nominalDiameter + minClearance, 0.2))
+		candidatePos = centerSurfaceEndPos
+			+ rightUnit * (layoutEntry[1] * scaleFactor)
+			+ inwardUnit * (layoutEntry[2] * scaleFactor)
+	else
+		local maxIndexOffset = math.max((coinCount - 1) * 0.5, 1)
+		local angleStep =
+			math.min(VisualConfig.MultiCoinFanAngleStep, VisualConfig.MultiCoinFanMaxAngle / maxIndexOffset)
+		local angleOffset = (coinIndex - ((coinCount + 1) * 0.5)) * angleStep
+		local rotatedAxis = CFrame.fromAxisAngle(n, angleOffset):VectorToWorldSpace(inwardUnit)
+		candidatePos = actorSurfacePos + rotatedAxis * inwardAxis.Magnitude
+	end
+
+	if tableTop and surfaceCenter then
+		local maxExtent = math.max(tableTop.Size.X, tableTop.Size.Y, tableTop.Size.Z) * 0.5
+		local safeRadius = math.max(maxExtent - VisualConfig.MultiCoinEdgeMargin, 1.5)
+		local fromCenter = projectVectorToPlane(candidatePos - surfaceCenter, n)
+		if fromCenter.Magnitude > safeRadius then
+			candidatePos = surfaceCenter + fromCenter.Unit * safeRadius
+		end
+	end
+
+	return candidatePos
 end
 
 function getDynamicCoinLandingSurfacePosition(seatCFrame, tableTop, tableNormal, surfaceCenter)
@@ -1243,16 +1546,22 @@ function placePersistentCoinAtRest(visual, seatId, result)
 	visual.shadow.Transparency = VisualConfig.ShadowBaseTransparency
 end
 
-function hidePersistentCoinVisual(visual)
-	clearTransientCoinVisuals(visual)
-	if visual.shouldFollowCamera then
-		FirstPersonCamera.ReturnToFirstPerson(visual.focusPart)
+function cancelActiveCoinFlipAnimation(visual)
+	if not visual then
+		return
 	end
-	visual.shouldFollowCamera = false
-	visual.isFlipping = false
+	visual.flipToken = (visual.flipToken or 0) + 1
 	if visual.connection then
 		visual.connection:Disconnect()
 		visual.connection = nil
+	end
+	if visual.specialConnections then
+		for _, conn in ipairs(visual.specialConnections) do
+			if conn.Connected then
+				conn:Disconnect()
+			end
+		end
+		visual.specialConnections = nil
 	end
 	if visual.settleTween then
 		visual.settleTween:Cancel()
@@ -1266,6 +1575,227 @@ function hidePersistentCoinVisual(visual)
 		visual.settleCFrame:Destroy()
 		visual.settleCFrame = nil
 	end
+	clearTransientCoinVisuals(visual)
+	if visual.shouldFollowCamera then
+		FirstPersonCamera.ReturnToFirstPerson(visual.focusPart)
+	end
+	visual.shouldFollowCamera = false
+	visual.isFlipping = false
+end
+
+function trackVisualSpecialConnection(visual, connection)
+	visual.specialConnections = visual.specialConnections or {}
+	table.insert(visual.specialConnections, connection)
+end
+
+function untrackVisualSpecialConnection(visual, connection)
+	if not visual.specialConnections then
+		return
+	end
+	local idx = table.find(visual.specialConnections, connection)
+	if idx then
+		table.remove(visual.specialConnections, idx)
+	end
+end
+
+function playFlatSettleTween(visual, coinVisual, flipToken, endPosFlat, flatWorldRot, shadowPos, baseShadowSize, onDone)
+	local settleCFrame = Instance.new("CFrameValue")
+	settleCFrame.Value = getCoinObjectPivot(coinVisual.coin)
+	coinVisual.settleCFrame = settleCFrame
+	coinVisual.settleConnection = settleCFrame:GetPropertyChangedSignal("Value"):Connect(function()
+		if visual.flipToken ~= flipToken then
+			return
+		end
+		pivotCoinVisual(coinVisual, settleCFrame.Value)
+	end)
+
+	local settleTween = TweenService:Create(
+		settleCFrame,
+		TweenInfo.new(VisualConfig.LandingDuration, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+		{
+			Value = CFrame.new(endPosFlat) * flatWorldRot,
+		}
+	)
+	coinVisual.settleTween = settleTween
+	settleTween:Play()
+
+	local shadowEndFlat = Vector3.new(endPosFlat.X, shadowPos.Y, endPosFlat.Z)
+	local shadowTween = TweenService:Create(
+		coinVisual.shadow,
+		TweenInfo.new(VisualConfig.LandingDuration, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+		{
+			CFrame = CFrame.new(shadowEndFlat) * CoinVisualBaseRot,
+			Size = baseShadowSize,
+			Transparency = VisualConfig.ShadowBaseTransparency,
+		}
+	)
+	shadowTween:Play()
+
+	settleTween.Completed:Once(function(playbackState)
+		if coinVisual.settleConnection then
+			coinVisual.settleConnection:Disconnect()
+			coinVisual.settleConnection = nil
+		end
+		if coinVisual.settleCFrame then
+			coinVisual.settleCFrame:Destroy()
+			coinVisual.settleCFrame = nil
+		end
+		coinVisual.settleTween = nil
+		if playbackState ~= Enum.PlaybackState.Completed or visual.flipToken ~= flipToken then
+			return
+		end
+		if onDone then
+			onDone()
+		end
+	end)
+end
+
+function playLuckyCoinRerollBounce(visual, flipToken, seatId, opts, onDone)
+	local coinVisual = opts.coinVisual
+	local duration = VisualConfig.LuckyRerollDuration
+	local arcHeight = VisualConfig.LuckyRerollArcHeight
+	local bounceRotation = if opts.finalResult == "Heads" then math.pi else math.pi * 2
+	local startTime = os.clock()
+
+	playLandingPulse(coinVisual.landingPulse, opts.shadowPos, VisualConfig.LuckyRerollPulseColor, {
+		startSize = VisualConfig.PulseStartSize,
+		endSize = VisualConfig.PulseEndSize * 1.12,
+		duration = 0.3,
+		transparency = 0.16,
+	})
+	playSpecialCoinBurst(VisualConfig.LuckyRerollBurstAssetName, opts.surfaceEndPos, opts.tableNormal, coinVisual)
+	playCoinVisualHighlight(seatId, coinVisual, {
+		duration = VisualConfig.LuckyRerollHighlightDuration,
+		fillColor = VisualConfig.LuckyRerollHighlightFillColor,
+		outlineColor = VisualConfig.LuckyRerollHighlightOutlineColor,
+		fillTransparency = VisualConfig.LuckyRerollHighlightFillTransparency,
+		outlineTransparency = VisualConfig.LuckyRerollHighlightOutlineTransparency,
+	})
+	if opts.shouldPlayResultSfx then
+		playSfx("luckyReroll", opts.sfxContext)
+	end
+
+	local connection
+	connection = RunService.RenderStepped:Connect(function()
+		if visual.flipToken ~= flipToken or not coinVisual.coin or not coinVisual.coin.Parent then
+			connection:Disconnect()
+			untrackVisualSpecialConnection(visual, connection)
+			return
+		end
+
+		local alpha = math.clamp((os.clock() - startTime) / duration, 0, 1)
+		local height = math.sin(alpha * math.pi) * arcHeight
+		local basePos = opts.initialEndPosFlat:Lerp(opts.finalEndPosFlat, alpha)
+		local position = basePos + opts.tableNormal * height
+		local remainingRot = bounceRotation * (1 - alpha)
+		local flipAxis = projectVectorToPlane(opts.finalFlatWorldRot.RightVector, opts.tableNormal)
+		if flipAxis.Magnitude < 1e-4 then
+			flipAxis = opts.flipAxisWorld
+		else
+			flipAxis = flipAxis.Unit
+		end
+		local coinRot = CFrame.fromAxisAngle(flipAxis, -remainingRot) * opts.finalFlatWorldRot
+		pivotCoinVisual(coinVisual, CFrame.new(position) * coinRot)
+
+		local shadowAlpha = math.clamp(height / arcHeight, 0, 1)
+		local shadowScale = VisualConfig.ShadowMaxScale
+			- ((VisualConfig.ShadowMaxScale - VisualConfig.ShadowMinScale) * shadowAlpha * 0.7)
+		coinVisual.shadow.CFrame = CFrame.new(position.X, opts.shadowPos.Y, position.Z) * CoinVisualBaseRot
+		coinVisual.shadow.Size =
+			Vector3.new(opts.baseShadowSize.X, opts.baseCoinSize.Y * shadowScale, opts.baseCoinSize.Z * shadowScale)
+		coinVisual.shadow.Transparency = VisualConfig.ShadowBaseTransparency + (0.18 * shadowAlpha)
+
+		if alpha < 1 then
+			return
+		end
+
+		connection:Disconnect()
+		untrackVisualSpecialConnection(visual, connection)
+		pivotCoinVisual(coinVisual, CFrame.new(opts.finalEndPosFlat) * opts.finalFlatWorldRot)
+		coinVisual.shadow.CFrame = CFrame.new(opts.finalEndPosFlat.X, opts.shadowPos.Y, opts.finalEndPosFlat.Z)
+			* CoinVisualBaseRot
+		coinVisual.shadow.Size = opts.baseShadowSize
+		coinVisual.shadow.Transparency = VisualConfig.ShadowBaseTransparency
+
+		playSfx("coinLand", opts.sfxContext)
+		local finalPulseColor = getLandingPulseColor(opts.finalResult, opts.isObservedFlip)
+		playLandingPulse(
+			coinVisual.landingPulse,
+			opts.shadowPos,
+			finalPulseColor,
+			getLandingPulseOptions(opts.finalResult, opts.isObservedFlip, opts.isAutoFlip)
+		)
+		playCoinLandingBurst(opts.surfaceEndPos, opts.tableNormal, opts.finalResult, coinVisual)
+		if onDone then
+			onDone()
+		end
+	end)
+	trackVisualSpecialConnection(visual, connection)
+end
+
+function playEdgeStandWobble(visual, flipToken, seatId, opts, onDone)
+	local coinVisual = opts.coinVisual
+	local duration = VisualConfig.EdgeStandWobbleDuration
+	local maxAngle = VisualConfig.EdgeStandWobbleAngle
+	local oscillations = VisualConfig.EdgeStandWobbleOscillations
+	local startTime = os.clock()
+	local baseCFrame = CFrame.new(opts.endPosFlat) * opts.flatWorldRot
+	local contactPoint = opts.surfaceEndPos + opts.tableNormal * VisualConfig.CoinSurfaceGap
+	local wobbleAxis = projectVectorToPlane(opts.flatWorldRot.LookVector, opts.tableNormal)
+	if wobbleAxis.Magnitude < 1e-4 then
+		wobbleAxis = Vector3.zAxis
+	else
+		wobbleAxis = wobbleAxis.Unit
+	end
+
+	playSpecialCoinBurst(VisualConfig.EdgeStandAuraAssetName, opts.surfaceEndPos, opts.tableNormal, coinVisual)
+	playCoinVisualHighlight(seatId, coinVisual, {
+		duration = VisualConfig.EdgeStandHighlightDuration,
+		fillColor = VisualConfig.EdgeStandHighlightFillColor,
+		outlineColor = VisualConfig.EdgeStandHighlightOutlineColor,
+		fillTransparency = VisualConfig.EdgeStandHighlightFillTransparency,
+		outlineTransparency = VisualConfig.EdgeStandHighlightOutlineTransparency,
+	})
+	if opts.shouldPlayResultSfx then
+		playSfx("edgeStand", opts.sfxContext)
+	end
+
+	coinVisual.shadow.CFrame = CFrame.new(opts.endPosFlat.X, opts.shadowPos.Y, opts.endPosFlat.Z) * CoinVisualBaseRot
+	coinVisual.shadow.Size = opts.baseShadowSize
+	coinVisual.shadow.Transparency = VisualConfig.ShadowBaseTransparency
+
+	local connection
+	connection = RunService.RenderStepped:Connect(function()
+		if visual.flipToken ~= flipToken or not coinVisual.coin or not coinVisual.coin.Parent then
+			connection:Disconnect()
+			untrackVisualSpecialConnection(visual, connection)
+			return
+		end
+
+		local alpha = math.clamp((os.clock() - startTime) / duration, 0, 1)
+		if alpha >= 1 then
+			connection:Disconnect()
+			untrackVisualSpecialConnection(visual, connection)
+			pivotCoinVisual(coinVisual, baseCFrame)
+			if onDone then
+				onDone()
+			end
+			return
+		end
+
+		local damping = (1 - alpha) ^ 1.5
+		local tiltAngle = math.sin(alpha * math.pi * oscillations) * maxAngle * damping
+		local wobbledCFrame = CFrame.new(contactPoint)
+			* CFrame.fromAxisAngle(wobbleAxis, tiltAngle)
+			* CFrame.new(-contactPoint)
+			* baseCFrame
+		pivotCoinVisual(coinVisual, wobbledCFrame)
+	end)
+	trackVisualSpecialConnection(visual, connection)
+end
+
+function hidePersistentCoinVisual(visual)
+	cancelActiveCoinFlipAnimation(visual)
 	setCoinObjectEnabled(visual.coin, visual.shadow, false)
 	hidePulseVisual(visual.landingPulse)
 	hidePulseVisual(visual.streakPulse)
@@ -1716,24 +2246,40 @@ function getLandingPulseColor(result, isObservedFlip)
 	return result == "Heads" and VisualConfig.HeadsPulseColor or VisualConfig.TailsPulseColor
 end
 
-function getLandingPulseOptions(result, isObservedFlip)
-	if not isObservedFlip then
-		return nil
-	end
-	if result == "Heads" then
+function getLandingPulseOptions(result, isObservedFlip, isAutoFlip)
+	if isObservedFlip then
+		if result == "Heads" then
+			return {
+				startSize = VisualConfig.ObservedHeadsPulseStartSize,
+				endSize = VisualConfig.ObservedHeadsPulseEndSize,
+				duration = VisualConfig.ObservedHeadsPulseDuration,
+				transparency = VisualConfig.ObservedHeadsPulseTransparency,
+			}
+		end
+
 		return {
-			startSize = VisualConfig.ObservedHeadsPulseStartSize,
-			endSize = VisualConfig.ObservedHeadsPulseEndSize,
-			duration = VisualConfig.ObservedHeadsPulseDuration,
-			transparency = VisualConfig.ObservedHeadsPulseTransparency,
+			startSize = VisualConfig.ObservedTailsPulseStartSize,
+			endSize = VisualConfig.ObservedTailsPulseEndSize,
+			duration = VisualConfig.ObservedTailsPulseDuration,
+			transparency = VisualConfig.ObservedTailsPulseTransparency,
+		}
+	end
+
+	local autoScale = if isAutoFlip then VisualConfig.AutoPulseScale else 1
+	if result == "Tails" then
+		return {
+			startSize = VisualConfig.PulseStartSize * 0.9,
+			endSize = VisualConfig.TailsPulseEndSize * autoScale,
+			duration = VisualConfig.TailsPulseDuration,
+			transparency = VisualConfig.TailsPulseTransparency,
 		}
 	end
 
 	return {
-		startSize = VisualConfig.ObservedTailsPulseStartSize,
-		endSize = VisualConfig.ObservedTailsPulseEndSize,
-		duration = VisualConfig.ObservedTailsPulseDuration,
-		transparency = VisualConfig.ObservedTailsPulseTransparency,
+		startSize = VisualConfig.PulseStartSize,
+		endSize = VisualConfig.PulseEndSize * autoScale,
+		duration = VisualConfig.PulseDuration,
+		transparency = if isAutoFlip then 0.28 else 0.2,
 	}
 end
 
@@ -1780,17 +2326,32 @@ function playHighlightFlash(target, options)
 	Debris:AddItem(highlight, duration + 0.12)
 end
 
-function playSfx(soundName)
-	return GetSystemMgr().systems.MusicSystem:PlayLocalSfx({
+function playSfx(soundName, options)
+	local payload = {
 		musicName = soundName,
-	})
+	}
+	if typeof(options) == "table" then
+		payload.isObserved = options.isObserved
+		payload.isAutoFlip = options.isAutoFlip
+		payload.streak = options.streak
+		payload.volumeScale = options.volumeScale
+		payload.playbackSpeed = options.playbackSpeed
+	end
+	return GetSystemMgr().systems.MusicSystem:PlayLocalSfx(payload)
 end
 
-function playTimedSfx(soundName, duration)
-	return GetSystemMgr().systems.MusicSystem:PlayTimedLocalSfx({
+function playTimedSfx(soundName, duration, options)
+	local payload = {
 		musicName = soundName,
 		duration = duration,
-	})
+	}
+	if typeof(options) == "table" then
+		payload.isObserved = options.isObserved
+		payload.isAutoFlip = options.isAutoFlip
+		payload.volumeScale = options.volumeScale
+		payload.playbackSpeed = options.playbackSpeed
+	end
+	return GetSystemMgr().systems.MusicSystem:PlayTimedLocalSfx(payload)
 end
 
 function setupSceneInteractions()
@@ -2045,6 +2606,79 @@ function playTableTapRipple(position, normal)
 	Debris:AddItem(ripple, SceneInteractionConfig.TableTapRippleDuration + 0.12)
 end
 
+function playSpecialCoinBurst(assetName, position, normal, coinVisual)
+	local burstAsset = typeof(assetName) == "string" and script.Assets:FindFirstChild(assetName) or nil
+	if not burstAsset or not burstAsset:IsA("Attachment") then
+		return
+	end
+
+	local targetPart = getCoinVisualEffectTarget(coinVisual)
+	local targetParent = coinVisual and coinVisual.coin
+	local holder = Instance.new("Part")
+	holder.Name = `{assetName}Holder`
+	holder.Anchored = targetPart == nil
+	holder.CanCollide = false
+	holder.CanTouch = false
+	holder.CanQuery = false
+	holder.CastShadow = false
+	holder.Massless = true
+	holder.Transparency = 1
+	holder.Size = Vector3.new(0.2, 0.2, 0.2)
+	holder.CFrame = getCylinderSurfaceCFrame(position + normal.Unit * VisualConfig.LandingBurstSurfaceGap, normal)
+	holder:SetAttribute("IgnoreCoinBounds", true)
+	holder.Parent = targetParent or getEffectRuntimeParent()
+	if targetPart then
+		local weld = Instance.new("WeldConstraint")
+		weld.Part0 = holder
+		weld.Part1 = targetPart
+		weld.Parent = holder
+	end
+
+	local burst = burstAsset:Clone()
+	burst.Parent = holder
+	EffectSystem:PlayInsideEffects(holder)
+	Debris:AddItem(holder, VisualConfig.LandingBurstLifetime)
+end
+
+function playTableBonusWave(position, normal)
+	local particleRateFactor = SystemMgr.systems.SettingSystem:GetParticleRateFactor()
+	if particleRateFactor <= 0 then
+		return
+	end
+
+	local ripple = Instance.new("Part")
+	ripple.Name = "TableBonusRipple"
+	ripple.Shape = Enum.PartType.Cylinder
+	ripple.Anchored = true
+	ripple.CanCollide = false
+	ripple.CanTouch = false
+	ripple.CanQuery = false
+	ripple.CastShadow = false
+	ripple.Material = Enum.Material.Neon
+	ripple.Color = VisualConfig.TableBonusRippleColor
+	ripple.Transparency = VisualConfig.TableBonusRippleTransparency
+	ripple.Size = Vector3.new(0.03, VisualConfig.TableBonusRippleStartSize, VisualConfig.TableBonusRippleStartSize)
+	ripple.CFrame = getCylinderSurfaceCFrame(position + normal.Unit * 0.05, normal)
+	ripple.Parent = getEffectRuntimeParent()
+
+	local tween = TweenService:Create(
+		ripple,
+		TweenInfo.new(VisualConfig.TableBonusRippleDuration, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+		{
+			Size = Vector3.new(0.03, VisualConfig.TableBonusRippleEndSize, VisualConfig.TableBonusRippleEndSize),
+			Transparency = 1,
+		}
+	)
+	tween:Play()
+	tween.Completed:Once(function()
+		if ripple.Parent then
+			ripple:Destroy()
+		end
+		tween:Destroy()
+	end)
+	Debris:AddItem(ripple, VisualConfig.TableBonusRippleDuration + 0.12)
+end
+
 function playCoinLandingBurst(position, normal, result, coinVisual)
 	local burstAsset = script.Assets:FindFirstChild(VisualConfig.LandingBurstAssetName)
 	if not burstAsset or not burstAsset:IsA("Attachment") then
@@ -2089,7 +2723,11 @@ function getCoinVisualEffectTarget(coinVisual)
 	if not coinVisual or not coinVisual.coin then
 		return nil
 	end
-	if coinVisual.focusPart and coinVisual.focusPart:IsA("BasePart") and coinVisual.focusPart:IsDescendantOf(coinVisual.coin) then
+	if
+		coinVisual.focusPart
+		and coinVisual.focusPart:IsA("BasePart")
+		and coinVisual.focusPart:IsDescendantOf(coinVisual.coin)
+	then
 		return coinVisual.focusPart
 	end
 	if coinVisual.coin:IsA("BasePart") then
@@ -2238,6 +2876,14 @@ function getHotStreakActorHead(entry)
 	end
 
 	return nil
+end
+
+function refreshHotStreakSpotlightParticleRates()
+	for _, entry in pairs(activeHotStreakSpotlights) do
+		if entry and entry.instance and entry.instance.Parent then
+			EffectSystem:PlayInsideEffects(entry.instance)
+		end
+	end
 end
 
 function ensureHotStreakSpotlight(seatId, head, targetKey)
@@ -2517,21 +3163,7 @@ function clearCoinVisual(seatId)
 	end
 
 	activeCoinFlipVisuals[seatId] = nil
-	if visual.connection then
-		visual.connection:Disconnect()
-	end
-	if visual.settleTween then
-		visual.settleTween:Cancel()
-	end
-	if visual.settleConnection then
-		visual.settleConnection:Disconnect()
-	end
-	if visual.settleCFrame then
-		visual.settleCFrame:Destroy()
-	end
-	if visual.shouldFollowCamera then
-		FirstPersonCamera.ReturnToFirstPerson(visual.focusPart)
-	end
+	cancelActiveCoinFlipAnimation(visual)
 	visual.shadow.Size = visual.baseShadowSize
 	hidePulseVisual(visual.landingPulse)
 	hidePulseVisual(visual.streakPulse)

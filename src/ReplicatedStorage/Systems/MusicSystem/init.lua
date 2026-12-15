@@ -27,6 +27,7 @@ local PlayerServerClass
 
 ---- client variables ----
 local LocalPlayer, sfxVolume
+local recentSfxPlayTimes = {}
 
 local MusicSystem = {
 	localOnlyMethods = {
@@ -130,7 +131,16 @@ function MusicSystem:Init()
 	GetSystemMgr()
 end
 
-function MusicSystem:PlayLocalSfx(args: { musicName: string, musicGroup: string?, looped: boolean?, playbackSpeed: number? })
+function MusicSystem:PlayLocalSfx(args: {
+	musicName: string,
+	musicGroup: string?,
+	looped: boolean?,
+	playbackSpeed: number?,
+	volumeScale: number?,
+	isObserved: boolean?,
+	isAutoFlip: boolean?,
+	streak: number?,
+})
 	if IsServer then
 		return nil
 	end
@@ -138,25 +148,77 @@ function MusicSystem:PlayLocalSfx(args: { musicName: string, musicGroup: string?
 		return nil
 	end
 
-	local sound = getSoundTemplate(args.musicGroup or "SFX", args.musicName)
+	local musicName = args.musicName
+	local musicGroup = args.musicGroup or "SFX"
+	local groupVolume = getSoundGroupVolume(musicGroup)
+	if groupVolume <= 0 then
+		return nil
+	end
+
+	local mix = MusicPresets.SfxMix
+	local isObserved = args.isObserved == true
+	local isAutoFlip = args.isAutoFlip == true
+	if isObserved and not mix.ObservedAllowedSounds[musicName] then
+		return nil
+	end
+
+	if isObserved or isAutoFlip then
+		local minInterval = mix.AutoMinIntervalBySound[musicName]
+		if minInterval then
+			local throttleKey = `{if isObserved then "obs" else "auto"}:{musicName}`
+			local now = os.clock()
+			local previous = recentSfxPlayTimes[throttleKey]
+			if previous and (now - previous) < minInterval then
+				return nil
+			end
+			recentSfxPlayTimes[throttleKey] = now
+		end
+	end
+
+	local sound = getSoundTemplate(musicGroup, musicName)
 	if not sound then
 		return nil
 	end
 
+	local volumeScale = args.volumeScale or 1
+	if isObserved then
+		volumeScale *= mix.ObservedVolumeScale
+	elseif isAutoFlip then
+		volumeScale *= mix.AutoVolumeScale
+	end
+	local finalVolume = sound.Volume * groupVolume * volumeScale
+	if finalVolume <= 0.001 then
+		return nil
+	end
+
+	local playbackSpeed = args.playbackSpeed or sound.PlaybackSpeed
+	if not isObserved and musicName == "headsWin" and typeof(args.streak) == "number" and args.streak > 1 then
+		local streakOffset = math.min((args.streak - 1) * mix.HeadsPitchStepPerStreak, mix.HeadsMaxPitchOffset)
+		playbackSpeed += streakOffset
+	end
+
 	local clone = sound:Clone()
 	clone.Looped = args.looped == true
-	clone.PlaybackSpeed = args.playbackSpeed or sound.PlaybackSpeed
-	clone.Volume = sound.Volume * getSoundGroupVolume(args.musicGroup or "SFX")
+	clone.PlaybackSpeed = playbackSpeed
+	clone.Volume = finalVolume
 	clone.SoundGroup = nil
 	clone.Parent = sound.Parent
 	clone:Play()
 	if not clone.Looped then
-		Debris:AddItem(clone, math.max(clone.TimeLength, 3) + 0.2)
+		Debris:AddItem(clone, math.max(clone.TimeLength / math.max(playbackSpeed, 0.25), 2.5) + 0.2)
 	end
 	return clone
 end
 
-function MusicSystem:PlayTimedLocalSfx(args: { musicName: string, musicGroup: string?, duration: number, playbackSpeed: number? })
+function MusicSystem:PlayTimedLocalSfx(args: {
+	musicName: string,
+	musicGroup: string?,
+	duration: number,
+	playbackSpeed: number?,
+	volumeScale: number?,
+	isObserved: boolean?,
+	isAutoFlip: boolean?,
+})
 	if IsServer then
 		return nil
 	end
@@ -170,6 +232,9 @@ function MusicSystem:PlayTimedLocalSfx(args: { musicName: string, musicGroup: st
 			musicName = args.musicName,
 			musicGroup = args.musicGroup,
 			playbackSpeed = args.playbackSpeed,
+			volumeScale = args.volumeScale,
+			isObserved = args.isObserved,
+			isAutoFlip = args.isAutoFlip,
 		})
 	end
 
@@ -178,6 +243,9 @@ function MusicSystem:PlayTimedLocalSfx(args: { musicName: string, musicGroup: st
 		musicGroup = args.musicGroup,
 		looped = true,
 		playbackSpeed = args.playbackSpeed,
+		volumeScale = args.volumeScale,
+		isObserved = args.isObserved,
+		isAutoFlip = args.isAutoFlip,
 	})
 	if not clone then
 		return nil

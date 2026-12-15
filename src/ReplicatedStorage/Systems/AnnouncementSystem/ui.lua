@@ -1,4 +1,7 @@
 local Players = game:GetService("Players")
+local Replicated = game:GetService("ReplicatedStorage")
+
+local SystemMgr = require(Replicated.Systems.SystemMgr)
 
 local LocalPlayer = Players.LocalPlayer
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
@@ -6,6 +9,8 @@ local UIRuntime = PlayerGui:WaitForChild("UIRuntime")
 local uiController = require(UIRuntime:WaitForChild("uiController"))
 
 local AnnouncementUi = {}
+
+local MAX_QUEUE_SIZE = 3
 
 local initialized = false
 local announcementQueue = {}
@@ -22,9 +27,75 @@ end
 
 function AnnouncementUi.PlayAnnouncement(args)
 	AnnouncementUi.Init()
+	if typeof(args) ~= "table" or typeof(args.text) ~= "string" or args.text == "" then
+		return
+	end
+
 	local priority = AnnouncementUi.GetAnnouncementPriority(args)
 	if uiController.HasOpenWindow() and priority < 3 then
 		return
+	end
+
+	-- If identical text is already active (e.g. consecutive Perfect Five Table Bonus payouts),
+	-- forward immediately to uiController.SetNotification so it stacks "(x N)", refreshes lifetime,
+	-- and replays the Table Bonus wave instead of dropping the second payout.
+	if activeAnnouncement and activeAnnouncement.args and activeAnnouncement.args.text == args.text then
+		announcementToken += 1
+		local token = announcementToken
+		local duration = math.min(args.duration or 2.4, 2.8)
+		activeAnnouncement = {
+			args = args,
+			priority = math.max(activeAnnouncement.priority, priority),
+		}
+		uiController.SetNotification({
+			text = args.text,
+			lastTime = duration,
+			textColor = args.textColor,
+			soundName = nil,
+			channel = "tableAnnouncement",
+			priority = activeAnnouncement.priority,
+		})
+		if typeof(args.soundName) == "string" and args.soundName ~= "" then
+			local musicSystem = SystemMgr.systems.MusicSystem
+			if musicSystem then
+				musicSystem:PlayLocalSfx({
+					musicName = args.soundName,
+				})
+			end
+		end
+		if args.playTableBonusWave == true then
+			local effectSystem = SystemMgr.systems.EffectSystem
+			if effectSystem then
+				effectSystem:PlayTableBonusCelebration(nil, nil, {
+					seatId = args.recipientSeatId,
+				})
+			end
+		end
+		task.delay(duration + 0.08, function()
+			if token ~= announcementToken then
+				AnnouncementUi.PlayNextAnnouncement()
+				return
+			end
+			activeAnnouncement = nil
+			AnnouncementUi.PlayNextAnnouncement()
+		end)
+		return
+	end
+
+	-- Compress lower-priority queued chatter when a high-priority celebration arrives.
+	if priority >= 3 then
+		for index = #announcementQueue, 1, -1 do
+			if announcementQueue[index].priority < priority then
+				table.remove(announcementQueue, index)
+			end
+		end
+	elseif #announcementQueue >= MAX_QUEUE_SIZE then
+		-- Drop low-priority backlog when table is busy.
+		local lowestIndex = #announcementQueue
+		if announcementQueue[lowestIndex].priority >= priority then
+			return
+		end
+		table.remove(announcementQueue, lowestIndex)
 	end
 
 	local entry = {
@@ -54,15 +125,25 @@ function AnnouncementUi.PlayNextAnnouncement()
 	announcementToken += 1
 	local token = announcementToken
 	local args = entry.args
-	local duration = math.min(args.duration or 2.4, 2.4)
+	local duration = math.min(args.duration or 2.4, 2.8)
 
 	uiController.SetNotification({
 		text = args.text,
 		lastTime = duration,
 		textColor = args.textColor,
+		soundName = args.soundName,
 		channel = "tableAnnouncement",
 		priority = entry.priority,
 	})
+
+	if args.playTableBonusWave == true then
+		local effectSystem = SystemMgr.systems.EffectSystem
+		if effectSystem then
+			effectSystem:PlayTableBonusCelebration(nil, nil, {
+				seatId = args.recipientSeatId,
+			})
+		end
+	end
 
 	task.delay(duration + 0.08, function()
 		if token ~= announcementToken then
@@ -75,6 +156,9 @@ function AnnouncementUi.PlayNextAnnouncement()
 end
 
 function AnnouncementUi.GetAnnouncementPriority(args)
+	if typeof(args.priorityOverride) == "number" then
+		return args.priorityOverride
+	end
 	if args.kind == "comboMilestone" and (args.comboTier or 0) >= 5 then
 		return 4
 	end
