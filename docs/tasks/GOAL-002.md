@@ -1,6 +1,6 @@
 # GOAL-002 · 翻币与全桌反馈
 
-- Status: commit_pending
+- Status: accepted
 - Priority: P1
 - Source: user
 - Owner / Session: Owner 审批与试玩，Gemini Neon 主实现，2026-12-15 Phase 0 获批进入 Phase 1
@@ -109,13 +109,13 @@
 
 ## Handoff / Next
 
-- **当前阶段：`commit_pending`**。Phase 3 Owner 试玩认可，外审与 `independent_ai` 独立审查全部收敛（全部条目 `Closed`）。待 Owner 提交当前工作区并回传提交哈希后，同步将 [GOAL-002](GOAL-002.md) 与子契约 [01](GOAL-002-01.md)–[03](GOAL-002-03.md) 锚定并转 `accepted`，即可移交 [GOAL-003](GOAL-003.md)。
+- **当前阶段：已验收（`accepted`）**。实现提交已锚定至 `b08cd5ab2527a0213c5b51af2278a2b06fea5017`（`b08cd5a`）。后续可按 Owner 指令启动 [GOAL-003](GOAL-003.md)。
 - **Goal3 接口交接**：服务端 `observedPayload` / `FlipResolved` 已核实的权威统计与特殊事件字段（`coinCount`、`headsCount`、`tailsCount`、`roundSuccess`、`comboKey`、`comboTier`、`comboName`、`luckyCoinReroll*`、`edgeStand*`、`tableJackpotAudienceReward`、`tableJackpotRecipientCount`、`isBestStreak`、`bestStreak`、`isFake`）；所有奖励/记录依据均以服务端结算为准，客户端动画回调绝不充当结算依据。
 
 ## Review / Acceptance
 
 - AcceptedBy: Owner（2026-12-15 Phase 3 试玩认可）+ `independent_ai` Phase 4 独立审查收敛（`Prior Item 1 [P2]`、`Prior Item 2 [P3]`、`Prior Item 3 [P3]`、`Cleanup Check`、`ReviewFocus Boundary 1–2`、`New-Bug Check` 全部 `Closed`）
-- AcceptedCommit: 待 Owner 提交（`commit_pending`）
+- AcceptedCommit: b08cd5ab2527a0213c5b51af2278a2b06fea5017
 - AcceptanceDisposition: AC-1–AC-4 Pass（跨端双人实测未执行，已通过服务端分支、客户端单端模拟叠字与独立审查核验；如需双客户端补证，按最小 2 人同桌 `perfectFive` 情景 5 分钟内可复核）
 - Owner-Deferred Items: None（不采纳的建议：不将 `EffectSystem` 单币/多币重写合并为一套通用引擎，遵循 FRAMEWORK Rule 42 且与外审结论一致，避免不必要回归面）
 - Evidence: 见 [GOAL-002-01](GOAL-002-01.md)–[GOAL-002-03](GOAL-002-03.md)、Phase 2/4 静态检查全过、Studio Play 实测（含 `SystemMgrRegression`、`multiCoin2–5`、`edgeStand`、`perfectFive`、连续 `TableBonus` `(x 2)` 叠字与 2 次金波、`LuckyReroll+EdgeStand`、旁观者抢占补播、`Auto` 连续翻币、静音与 `effects=0`）及独立审查收敛记录。

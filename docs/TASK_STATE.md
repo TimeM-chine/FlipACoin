@@ -6,7 +6,6 @@ Flip A Coin 的任务索引。范围、证据和验收归任务契约。
 
 ## Commit Pending
 
-- [GOAL-002 · 翻币与全桌反馈](tasks/GOAL-002.md) · Gemini Neon · Phase 3 Owner 试玩通过 + Phase 4 独立审查全部收敛（子契约 [01](tasks/GOAL-002-01.md)–[03](tasks/GOAL-002-03.md) 同步 `commit_pending`），待 Owner 提交锚定。
 - [TASK-002 · The Luck Update 版本规划与三个 GOAL 草案](tasks/TASK-002.md) · 仅文档，待 Owner 提交，不阻塞 Goal1。
 
 ## The Luck Update · GOAL 入口
@@ -16,8 +15,8 @@ Flip A Coin 的任务索引。范围、证据和验收归任务契约。
 | Owner 指令 | 契约 | 状态 |
 |---|---|---|
 | 实现 Goal1 | [GOAL-001 · UI 与交互重建](tasks/GOAL-001.md) | accepted · 锚定 `85dc4d0`（2026-12-15） |
-| 实现 Goal2 | [GOAL-002 · 翻币与全桌反馈](tasks/GOAL-002.md) | commit_pending · Phase 3 试玩与 Phase 4 独立审查已收敛，待 Owner 提交锚定 |
-| 实现 Goal3 | [GOAL-003 · 收藏与成长](tasks/GOAL-003.md) | idea · 等待 Goal2 验收与交接 |
+| 实现 Goal2 | [GOAL-002 · 翻币与全桌反馈](tasks/GOAL-002.md) | accepted · 锚定 `b08cd5a`（2026-12-15） |
+| 实现 Goal3 | [GOAL-003 · 收藏与成长](tasks/GOAL-003.md) | idea · Goal2 已交接，待 Owner 启动 |
 
 ## Ready
 
@@ -37,6 +36,7 @@ None.
 
 ## Accepted
 
+- [GOAL-002 · 翻币与全桌反馈](tasks/GOAL-002.md) · Gemini Neon · 已完成 1–5 枚无重叠交错扇形落点、Lucky Coin 重掷弹跳与 Edge Stand 平衡表现、低眩光分档 3D VFX 与 18 项分层/上升音阶音效、Perfect Five / Table Bonus 准确归属与连发 `(x N)` 叠字重放、连胜 HUD 升温与下一节点提示、3 项审计资源 ID 核验、Phase 3 试玩验收与 Phase 4 独立审查收敛（2026-12-15，提交锚点 `b08cd5a`；子契约 [01](tasks/GOAL-002-01.md)–[03](tasks/GOAL-002-03.md) 同步 `accepted`）。
 - [GOAL-001 · UI 与交互重建](tasks/GOAL-001.md) · Gemini Neon · 已完成暖金酒馆 UI v3 重建、3D 灯光调优、30 枚自绘资产上传接入、服务端 `expectedLevel` 防重入保护、多轮独立高风险审查收敛与 Owner 试玩验收（2026-12-15，提交锚点 `85dc4d0`，物理触控/物理手柄硬件实操记为 `Owner-Deferred`；子契约 [01](tasks/GOAL-001-01.md)–[05](tasks/GOAL-001-05.md) 同步 `accepted`）。
 - [TASK-001 全量框架升级与项目现代化迁移](tasks/TASK-001.md) · Antigravity · 已完成 SystemMgr 5.4、ProfileStore、显式 RemoteMethods、原子发货确认、UniverseId 对齐、治理文档、便携工具链与遗留清理（2026-12-14，含 Owner-Deferred 后续 Studio 实测与资产清理项）。
 
