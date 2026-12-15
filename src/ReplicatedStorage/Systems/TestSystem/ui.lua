@@ -1,17 +1,20 @@
-local Players = game:GetService("Players")
 local HttpService = game:GetService("HttpService")
+local Players = game:GetService("Players")
 local Replicated = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local ScriptContext = game:GetService("ScriptContext")
 
-local Icon = require(Replicated.Packages.topbarplus)
 local Presets = require(script.Parent.Presets)
-
 local SystemMgr = require(Replicated.Systems.SystemMgr)
+
 local LocalPlayer = Players.LocalPlayer
-local Main = LocalPlayer:WaitForChild("PlayerGui"):WaitForChild("Main")
-local Frames = Main:WaitForChild("Frames")
-local uiController = require(Main:WaitForChild("uiController"))
+local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
+local UIRuntime = PlayerGui:WaitForChild("UIRuntime")
+local UIRoot = PlayerGui:WaitForChild("UIRoot")
+local TopNav = UIRoot:WaitForChild("Persistent"):WaitForChild("TopNav")
+local WindowsFolder = UIRoot:WaitForChild("Windows")
+local OverlayFolder = UIRoot:WaitForChild("Overlay")
+local uiController = require(UIRuntime:WaitForChild("uiController"))
 
 local TestUi = {}
 local initialized = false
@@ -28,16 +31,6 @@ local function applyScenario(scenario)
 	SystemMgr.systems.TestSystem.Server:ApplyScenario({ scenario = scenario })
 end
 
-local function countVisibleDescendants(root)
-	local count = 0
-	for _, descendant in ipairs(root:GetDescendants()) do
-		if descendant:IsA("GuiObject") and descendant.Visible then
-			count += 1
-		end
-	end
-	return count
-end
-
 local function countInputContexts(root)
 	local count = 0
 	for _, descendant in ipairs(root:GetDescendants()) do
@@ -49,19 +42,13 @@ local function countInputContexts(root)
 end
 
 local function setQaOverlayIsolation(isOpen)
-	local playerGui = LocalPlayer.PlayerGui
-	local tutor = Main.Frames:FindFirstChild("Tutor")
-	local guidePrompt = Main.Elements.CoinFlipHUD.Content.CenterPanel:FindFirstChild("GuidePrompt")
-	local notifications = playerGui:FindFirstChild("Notifications")
+	local guidePrompt = OverlayFolder:FindFirstChild("GuidePrompt")
+	local notifications = PlayerGui:FindFirstChild("Notifications")
 	if isOpen then
 		qaOverlayState = {
-			tutorVisible = tutor and tutor.Visible,
 			guidePromptVisible = guidePrompt and guidePrompt.Visible,
 			notificationsEnabled = notifications and notifications.Enabled,
 		}
-		if tutor then
-			tutor.Visible = false
-		end
 		if notifications then
 			notifications.Enabled = false
 		end
@@ -69,9 +56,6 @@ local function setQaOverlayIsolation(isOpen)
 			guidePrompt.Visible = false
 		end
 	elseif qaOverlayState then
-		if tutor then
-			tutor.Visible = qaOverlayState.tutorVisible == true
-		end
 		if notifications then
 			notifications.Enabled = qaOverlayState.notificationsEnabled == true
 		end
@@ -106,15 +90,11 @@ function TestUi.Init()
 	if initialized or not RunService:IsStudio() then
 		return
 	end
-	panel = Frames:WaitForChild("StudioQA")
-	if not panel then
-		warn("[TestSystem] Frames.StudioQA is missing; Studio QA panel binding skipped")
-		return
-	end
+	panel = WindowsFolder:WaitForChild("StudioQA")
 	initialized = true
 	statusLabel = panel.Header:WaitForChild("Status")
 	currentScenarioLabel = panel.Body:WaitForChild("CurrentScenario")
-	sampleHistoryLabel = panel.Body:WaitForChild("SampleHistory")
+	sampleHistoryLabel = panel.Body:WaitForChild("HistoryBox"):WaitForChild("SampleHistory")
 	panel.Visible = false
 	panel:GetPropertyChangedSignal("Visible"):Connect(function()
 		setQaOverlayIsolation(panel.Visible)
@@ -123,34 +103,31 @@ function TestUi.Init()
 		runtimeErrorCount += 1
 	end)
 
-	local scenarioButtons = panel.Body.Scenarios
+	local scenarioButtons = panel.Body:WaitForChild("Scenarios")
 	for _, scenario in ipairs(Presets.ScenarioOrder) do
 		local button = scenarioButtons:WaitForChild(scenario)
-		uiController.SetButtonHoverAndClick(button, function()
+		uiController.BindButton(button, function()
 			applyScenario(scenario)
 		end)
 	end
-	uiController.SetButtonHoverAndClick(panel.X, function()
-		uiController.CloseFrame("StudioQA")
+	uiController.BindButton(panel.Header:WaitForChild("CloseButton"), function()
+		uiController.CloseWindow("Windows.StudioQA")
 	end)
-	uiController.SetButtonHoverAndClick(panel.Body.Reset, function()
+	uiController.BindButton(panel.Body:WaitForChild("Reset"), function()
 		applyScenario("freshRun")
 	end)
 
-	local qaIcon = Icon.new()
-		:align("Right")
-		:setName("StudioQA")
-		:setLabel("QA")
-		:setOrder(100)
-		:setCaption("Studio QA")
-		:autoDeselect(false)
-	qaIcon.toggled:Connect(function(isSelected)
-		if isSelected then
-			uiController.OpenFrame("StudioQA")
-		else
-			uiController.CloseFrame("StudioQA")
-		end
-	end)
+	local qaNavBtn = TopNav:FindFirstChild("StudioQAButton", true)
+	if qaNavBtn and qaNavBtn:IsA("GuiButton") then
+		qaNavBtn.Visible = true
+		uiController.BindButton(qaNavBtn, function()
+			if uiController.GetOpenWindowId() == "Windows.StudioQA" then
+				uiController.CloseWindow("Windows.StudioQA")
+			else
+				uiController.OpenWindow("Windows.StudioQA")
+			end
+		end)
+	end
 end
 
 function TestUi.ScenarioApplied(args)
@@ -162,7 +139,7 @@ function TestUi.ScenarioApplied(args)
 	end
 	statusLabel.Text = args.status or "Ready"
 	if args.qaAction == "notificationPriority" then
-		uiController.CloseFrame("StudioQA")
+		uiController.CloseWindow("Windows.StudioQA")
 		runNotificationPriorityScenario()
 	end
 end
@@ -172,7 +149,7 @@ function TestUi.LongSessionSample(args)
 		return
 	end
 	local activeNotifications = uiController.GetQaNotificationCount()
-	local inputContexts = countInputContexts(Main)
+	local inputContexts = countInputContexts(UIRuntime)
 	local sample = {
 		elapsed = args.elapsed,
 		flips = args.flips,
@@ -199,7 +176,8 @@ function TestUi.LongSessionSample(args)
 		)
 	end
 	sampleHistoryLabel.Text = table.concat(lines, "\n")
-	statusLabel.Text = `{math.floor(args.elapsed / 60)}m | {args.flips} flips | {args.luaMemoryKb} KB | {activeNotifications} notify | {inputContexts} contexts`
+	statusLabel.Text =
+		`{math.floor(args.elapsed / 60)}m | {args.flips} flips | {args.luaMemoryKb} KB | {activeNotifications} notify | {inputContexts} contexts`
 	print(`[TestSystem][LongSession] {HttpService:JSONEncode(longSessionSamples)}`)
 end
 

@@ -1,26 +1,29 @@
-local Players = game:GetService("Players")
 local ContextActionService = game:GetService("ContextActionService")
 local GuiService = game:GetService("GuiService")
+local Players = game:GetService("Players")
 local Replicated = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
+local GameConfig = require(Replicated.configs.GameConfig)
 local Keys = require(Replicated.configs.Keys)
 local SystemMgr = require(Replicated.Systems.SystemMgr)
 local ClientData = require(Replicated.Systems.ClientData)
 local Presets = require(script.Parent.Presets)
+local EcoPresets = require(Replicated.Systems.EcoSystem.Presets)
+local RebirthPresets = require(Replicated.Systems.RebirthSystem.Presets)
 local Util = require(Replicated.modules.Util)
 local dataKey = Keys.DataKey
 
 local LocalPlayer = Players.LocalPlayer
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
-local Main = PlayerGui:WaitForChild("Main")
-local Elements = Main:WaitForChild("Elements")
-local Buttons = Main:WaitForChild("Buttons")
-local Frames = Main:WaitForChild("Frames")
-local uiController = require(Main:WaitForChild("uiController"))
+local UIRuntime = PlayerGui:WaitForChild("UIRuntime")
+local UIRoot = PlayerGui:WaitForChild("UIRoot")
+local SceneFolder = UIRoot:WaitForChild("Scene")
+local OverlayFolder = UIRoot:WaitForChild("Overlay")
+local uiController = require(UIRuntime:WaitForChild("uiController"))
 
 local CoinFlipSystem = SystemMgr.systems.CoinFlipSystem
 local TableSeatSystem = SystemMgr.systems.TableSeatSystem
@@ -28,153 +31,71 @@ local EffectSystem = SystemMgr.systems.EffectSystem
 local FirstPersonCamera =
 	require(LocalPlayer:WaitForChild("PlayerScripts"):WaitForChild("Modules"):WaitForChild("FirstPersonCamera"))
 
-local function findFirstByNames(parent, names)
-	for _, name in ipairs(names) do
-		local child = parent:FindFirstChild(name)
-		if child then
-			return child
-		end
-	end
+local Hud = SceneFolder:WaitForChild("CoinFlipHUD")
+local TopLeft = Hud:WaitForChild("TopLeft")
+local CashCard = TopLeft:WaitForChild("Cash")
+local StreakCard = TopLeft:WaitForChild("Streak")
+local CashValue = CashCard:WaitForChild("TextCol"):WaitForChild("Value")
+local StreakValue = StreakCard:WaitForChild("TextCol"):WaitForChild("Value")
 
-	return nil
-end
+local GoalBar = Hud:WaitForChild("GoalBar")
+local GoalText = GoalBar:WaitForChild("GoalText")
+local GoalProgressFill = GoalBar:WaitForChild("ProgressTrack"):WaitForChild("ProgressFill")
+local GoalActionChip = GoalBar:WaitForChild("ActionChip")
 
-local Hud = Elements:WaitForChild("CoinFlipHUD")
-local CoinFlipMenu = Buttons:WaitForChild("CoinFlipMenu")
-local LegacyCashText = Elements:WaitForChild("cash")
-local LegacyRebirthText = Elements:WaitForChild("candy")
-local TopBar = Buttons:FindFirstChild("TopBar")
-local RightBottom = Buttons:FindFirstChild("RightBottom")
-local LegacyInventoryButton = Buttons:FindFirstChild("InventoryButton")
-local ShopFrame = Frames:WaitForChild("Shop")
-local BoostsFrame = Frames:WaitForChild("Boosts")
-local InventoryFrame = Frames:WaitForChild("Inventory")
-local RebirthFrame = Frames:WaitForChild("Rebirth")
-local GrowthFrames = {
-	ShopFrame,
-	BoostsFrame,
-	InventoryFrame,
-	RebirthFrame,
-}
-local Content = Hud:WaitForChild("Content")
-local LeftPanel = Content:WaitForChild("LeftPanel")
-local CenterPanel = Content:WaitForChild("CenterPanel")
-local RightPanel = Content:WaitForChild("RightPanel")
-local RightStatsFrame = RightPanel:WaitForChild("Stats")
-local UpgradeButtons = RightPanel:WaitForChild("UpgradeButtons")
-local InputHints = CenterPanel:FindFirstChild("InputHints")
-
-local function resolveStatLabel(card)
-	return findFirstByNames(card, { "Title", "Label" })
-end
-
-local function resolveStatValue(card)
-	return findFirstByNames(card, { "Value", "CashValue", "ChanceValue", "StreakValue", "SpeedValue", "SeatValue" })
-end
-
-local CashCard = LeftPanel:WaitForChild("Cash")
-local StreakCard = LeftPanel:WaitForChild("Streak")
-local ChanceCard = RightStatsFrame:WaitForChild("Chance")
-local SpeedCard = RightStatsFrame:WaitForChild("Speed")
-
-local CashValue = resolveStatValue(CashCard)
-local StreakValue = resolveStatValue(StreakCard)
-local ChanceValue = resolveStatValue(ChanceCard)
-local SpeedValue = resolveStatValue(SpeedCard)
-local ResultLabel = CenterPanel:WaitForChild("ResultLabel")
-local FlipButton = CenterPanel:WaitForChild("FlipButton")
-if not FlipButton or not FlipButton:IsA("GuiButton") then
-	error("CoinFlipHUD is missing FlipButton")
-end
-local FlipInputIcon = FlipButton:WaitForChild("gamepadKeyImg")
-local FlipInputKeyboardLabel = FlipInputIcon:FindFirstChild("keyboardKeyText")
-local AutoButton = CenterPanel:WaitForChild("AutoButton")
-if not AutoButton or not AutoButton:IsA("GuiButton") then
-	error("CoinFlipHUD is missing AutoButton")
-end
+local BottomCenter = Hud:WaitForChild("BottomCenter")
+local ResultBanner = BottomCenter:WaitForChild("ResultBanner")
+local ResultLabel = ResultBanner:WaitForChild("ResultLabel")
+local ActionRow = BottomCenter:WaitForChild("ActionRow")
+local FlipButton = ActionRow:WaitForChild("FlipButton")
+local FlipTitle = FlipButton:WaitForChild("Title")
+local FlipKeyBadge = FlipButton:WaitForChild("InputKeyBadge")
+local FlipKeyText = FlipKeyBadge:WaitForChild("KeyText")
+local AutoButton = ActionRow:WaitForChild("AutoButton")
+local AutoButtonLabel = AutoButton:WaitForChild("Label")
 local AutoButtonStroke = AutoButton:WaitForChild("UIStroke")
-local GuidePrompt = CenterPanel:WaitForChild("GuidePrompt")
+local AutoGamepadHint = AutoButton:WaitForChild("GamepadHint")
+
+local UpgradePanel = Hud:WaitForChild("UpgradePanel")
+local UpgradeMap = {
+	valueLevel = UpgradePanel:WaitForChild("ValueButton"),
+	comboLevel = UpgradePanel:WaitForChild("ComboButton"),
+	speedLevel = UpgradePanel:WaitForChild("SpeedButton"),
+	biasLevel = UpgradePanel:WaitForChild("BiasButton"),
+}
+
+local GuidePrompt = OverlayFolder:WaitForChild("GuidePrompt")
 local GuideMessage = GuidePrompt:WaitForChild("Message")
 local GuideActionButton = GuidePrompt:WaitForChild("ActionButton")
-local UnlockBanner = GuidePrompt:WaitForChild("UnlockBanner")
+local UnlockBanner = OverlayFolder:WaitForChild("UnlockBanner")
 local UnlockBannerTitle = UnlockBanner:WaitForChild("Title")
 local UnlockBannerDesc = UnlockBanner:WaitForChild("Desc")
 local UnlockBannerCount = UnlockBanner:WaitForChild("Count")
-local FirstMultiCoinBanner = CenterPanel:WaitForChild("FirstMultiCoinBanner")
+local FirstMultiCoinBanner = OverlayFolder:WaitForChild("FirstMultiCoinBanner")
 local FirstMultiCoinTitle = FirstMultiCoinBanner:WaitForChild("Title")
 local FirstMultiCoinDesc = FirstMultiCoinBanner:WaitForChild("Desc")
 
-local SpectatorFeed = Elements:FindFirstChild("CoinFlipSpectatorFeed")
-local TableOverview = Elements:FindFirstChild("CoinFlipTableOverview")
-if SpectatorFeed and SpectatorFeed:IsA("GuiObject") then
-	SpectatorFeed.Visible = false
-end
-if TableOverview and TableOverview:IsA("GuiObject") then
-	TableOverview.Visible = false
-end
-
-local OnboardingPanel = Elements:FindFirstChild("CoinFlipOnboarding")
-
-local UpgradeMap = {
-	valueLevel = UpgradeButtons:WaitForChild("ValueButton"),
-	comboLevel = UpgradeButtons:WaitForChild("ComboButton"),
-	speedLevel = UpgradeButtons:WaitForChild("SpeedButton"),
-	biasLevel = UpgradeButtons:WaitForChild("BiasButton"),
-}
 local UpgradeTitles = {
 	valueLevel = "Value",
 	comboLevel = "Combo",
 	speedLevel = "Speed",
 	biasLevel = "Luck",
 }
-local UpgradeTips = {
-	valueLevel = "More Cash per Heads.",
-	comboLevel = "Bigger Cash rewards as your round streak grows.",
-	speedLevel = "Flip again sooner.",
-	biasLevel = "More chance to flip Heads.",
-}
 
-local CoinFlipUi = {}
-local initialized = false
-local flipInputBound = false
-local inputActionContext
-local responsiveLayoutBound = false
-local viewportSizeConnection
-local cameraChangedConnection
-local currentSeatId
-local currentFlipInterval = 1.8
-local localFlipCooldownEndsAt = 0
-local activeFlipRequestToken = 0
-local awaitingFlipResponse = false
-local resultFlashToken = 0
-local defaultResultTextTransparency = ResultLabel.TextTransparency
-local defaultResultStrokeTransparency = ResultLabel.TextStrokeTransparency
-local currentSeatState
-local currentFlipInProgress = false
-local currentLayoutIsMobilePortrait = false
-local autoFlipEnabled = false
-local autoFlipToken = 0
-local upgradePromptToken = 0
-local unlockBannerToken = 0
-local firstMultiCoinBannerToken = 0
-local lastUpgradePromptKey = nil
-local firstMultiCoinFlipShown = false
-local pendingFirstMultiCoinFlip = false
-local pendingUnlockBannerCoinCount = nil
-local currentRunSnapshot = {
-	cash = 0,
-	runData = {},
-	nextCosts = {},
-	derivedStats = {},
-}
-local currentOnboarding
-local currentGuideButton
-local currentGuideFrame
-local latestRunStateVersion = 0
-local initialTableLookRequested = false
+local COLOR_GOLD = Color3.fromRGB(246, 186, 56)
+local COLOR_BORDER_BRASS = Color3.fromRGB(194, 146, 72)
+local COLOR_BORDER_MUTED = Color3.fromRGB(108, 78, 52)
+local COLOR_EMERALD = Color3.fromRGB(62, 192, 112)
+local COLOR_CYAN = Color3.fromRGB(68, 194, 232)
+local COLOR_CREAM = Color3.fromRGB(255, 246, 228)
+local COLOR_MUTED = Color3.fromRGB(182, 162, 138)
+local COLOR_COST_AFFORDABLE_BG = Color3.fromRGB(46, 174, 86)
+local COLOR_COST_UNAFFORDABLE_BG = Color3.fromRGB(214, 198, 170)
+local COLOR_COST_MAX_BG = Color3.fromRGB(238, 176, 44)
+
+local FLIP_KEYBOARD_KEY = Enum.KeyCode.Space
+local FLIP_GAMEPAD_KEY = Enum.KeyCode.ButtonR2
 local FlipInputActionName = "COIN_FLIP_REQUEST"
-local AUTO_BUTTON_ON_COLOR = Color3.fromRGB(92, 255, 132)
-local AUTO_BUTTON_OFF_COLOR = Color3.fromRGB(255, 255, 255)
 local FAKE_COIN_LOOK_DURATION = 1.02
 local FAKE_COIN_LOOK_RESTORE_DURATION = 0.18
 local FAKE_COIN_LOOK_PITCH_LIMIT = math.rad(35)
@@ -183,209 +104,71 @@ local FAKE_COIN_LOOK_YAW_LIMIT = math.rad(50)
 local FAKE_COIN_LOOK_NECK_PITCH_WEIGHT = 0.7
 local FAKE_COIN_LOOK_NECK_YAW_WEIGHT = 0.72
 local FAKE_COIN_LOOK_WAIST_YAW_WEIGHT = 0.2
-local FLIP_KEYBOARD_KEY = Enum.KeyCode.Space
-local FLIP_GAMEPAD_KEY = Enum.KeyCode.ButtonR2
-local FLIP_KEYBOARD_ICON_POSITION = UDim2.fromScale(0.15, 0.5)
-local FLIP_KEYBOARD_ICON_SIZE = UDim2.fromOffset(54, 30)
-local FLIP_GAMEPAD_ICON_POSITION = UDim2.fromScale(0.16, 0.5)
-local FLIP_GAMEPAD_ICON_SIZE = UDim2.fromOffset(42, 42)
-local GUIDE_PROMPT_ZINDEX = 130
+
+local CoinFlipUi = {}
+local initialized = false
+local flipInputBound = false
+local inputActionContext = nil
+local viewportSizeConnection = nil
+local currentSeatId = nil
+local currentFlipInterval = GameConfig.FlipACoin.BaseFlipInterval
+local localFlipCooldownEndsAt = 0
+local activeFlipRequestToken = 0
+local awaitingFlipResponse = false
+local currentFlipInProgress = false
+local resultFlashToken = 0
+local defaultResultTextTransparency = ResultLabel.TextTransparency
+local defaultResultStrokeTransparency = ResultLabel.TextStrokeTransparency
+local autoFlipEnabled = false
+local autoFlipToken = 0
+local unlockBannerToken = 0
+local firstMultiCoinBannerToken = 0
+local firstMultiCoinFlipShown = false
+local pendingFirstMultiCoinFlip = false
+local pendingUnlockBannerCoinCount = nil
+local pendingUpgradeKey = nil
+local pendingUpgradeExpectedLevel = nil
+local pendingUpgradeToken = 0
+local pendingFlipRevealReward = 0
+local flipPresentationVersion = 0
+local hasReceivedLiveSeatState = false
+local scheduleAutoFlipRequest
+local currentGoalAction = nil
+local currentRunSnapshot = {
+	runData = {},
+	nextCosts = {},
+	derivedStats = {},
+	rebirthState = nil,
+	loadoutState = nil,
+}
+local currentOnboarding = nil
+local currentGuideButton = nil
+local latestRunStateVersion = 0
+local initialTableLookRequested = false
 local fakeCoinLookTokens = {}
 
-local function getGuideUpgradeKey(onboarding)
-	local upgradeKey = onboarding and onboarding.targetUpgradeKey
-	if UpgradeMap[upgradeKey] then
-		return upgradeKey
-	end
-
-	return "valueLevel"
+local function getLiveCash(): number
+	return ClientData:GetOneData(dataKey.wins) or 0
 end
 
-local function isGrowthFrameOpen()
-	for _, frame in ipairs(GrowthFrames) do
-		if frame.Visible then
-			return true
-		end
-	end
-
-	return false
-end
-
-local function pulseRecommendedUpgrade(onboarding)
-	if not onboarding or onboarding.currentStep ~= "buyUpgrade" or onboarding.canBuyTargetUpgrade ~= true then
-		lastUpgradePromptKey = nil
-		return
-	end
-
-	local upgradeKey = getGuideUpgradeKey(onboarding)
-	if lastUpgradePromptKey == upgradeKey then
-		return
-	end
-
-	local button = UpgradeMap[upgradeKey]
-	lastUpgradePromptKey = upgradeKey
-	upgradePromptToken += 1
-	local token = upgradePromptToken
-	local originalColor = button.BackgroundColor3
-	local originalTitleColor = button.Title.TextColor3
-
-	TweenService:Create(button, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-		BackgroundColor3 = Color3.fromRGB(255, 197, 73),
-	}):Play()
-	TweenService:Create(button.Title, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-		TextColor3 = Color3.fromRGB(26, 22, 12),
-	}):Play()
-
-	task.delay(0.7, function()
-		if token ~= upgradePromptToken then
-			return
-		end
-
-		TweenService:Create(button, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-			BackgroundColor3 = originalColor,
-		}):Play()
-		TweenService:Create(button.Title, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-			TextColor3 = originalTitleColor,
-		}):Play()
-	end)
+local function getDisplayCash(): number
+	return math.max(0, getLiveCash() - pendingFlipRevealReward)
 end
 
 local function playSfx(soundName)
 	if typeof(soundName) ~= "string" or soundName == "" then
 		return
 	end
-
 	SystemMgr.systems.MusicSystem:PlayLocalSfx({
 		musicName = soundName,
 	})
 end
 
-local function getReadyPrompt()
-	return UserInputService.TouchEnabled and "Tap FLIP" or "Click FLIP"
+local function getReadyPrompt(): string
+	return if UserInputService.TouchEnabled then "Tap FLIP" else "Click FLIP"
 end
 
-local function getViewportSize()
-	local camera = Workspace.CurrentCamera
-	if camera then
-		return camera.ViewportSize
-	end
-
-	return Vector2.new(1280, 720)
-end
-
-local function resolveHudSizeScale(baseSize, minSize, maxSize, viewportSize)
-	local targetWidth = viewportSize.X * baseSize.X
-	local targetHeight = viewportSize.Y * baseSize.Y
-
-	if minSize then
-		targetWidth = math.max(targetWidth, minSize.X)
-		targetHeight = math.max(targetHeight, minSize.Y)
-	end
-	if maxSize then
-		targetWidth = math.min(targetWidth, maxSize.X)
-		targetHeight = math.min(targetHeight, maxSize.Y)
-	end
-
-	return Vector2.new(math.clamp(targetWidth / viewportSize.X, 0, 1), math.clamp(targetHeight / viewportSize.Y, 0, 1))
-end
-
-local function resolveHudLayoutProfile()
-	local layout = Presets.UiLayout
-	local hudLayout = layout.Hud
-	local viewportSize = getViewportSize()
-	local aspectRatio = viewportSize.X / viewportSize.Y
-	-- local isMobile = UserInputService.TouchEnabled
-	-- 	and (viewportSize.X <= layout.MobileMaxWidth or aspectRatio <= layout.MobileMaxAspect)
-	local isMobile = false
-
-	if not isMobile then
-		local size = hudLayout.DesktopSize
-		if viewportSize.X <= layout.NarrowWidth then
-			size = hudLayout.NarrowSize
-		end
-
-		return {
-			size = size,
-			y = hudLayout.DesktopY,
-			viewportSize = viewportSize,
-			isMobilePortrait = false,
-		}
-	end
-
-	local isPortrait = viewportSize.Y >= viewportSize.X
-	local _, bottomInset = GuiService:GetGuiInset()
-	local bottomPaddingScale = math.clamp((bottomInset.Y + 8) / viewportSize.Y, 0, 0.12)
-	local size = hudLayout.MobileLandscapeSize
-	local y = hudLayout.MobileLandscapeY - bottomPaddingScale
-	if isPortrait then
-		size = hudLayout.MobilePortraitSize
-		y = hudLayout.MobilePortraitY - bottomPaddingScale
-	end
-
-	return {
-		size = size,
-		y = y,
-		minSize = hudLayout.MobileMinSize,
-		maxSize = hudLayout.MobileMaxSize,
-		viewportSize = viewportSize,
-		isMobilePortrait = isPortrait,
-	}
-end
-
-local function applyHudLayout()
-	local profile = resolveHudLayoutProfile()
-	local sizeScale = resolveHudSizeScale(profile.size, profile.minSize, profile.maxSize, profile.viewportSize)
-
-	currentLayoutIsMobilePortrait = profile.isMobilePortrait
-	Hud.AnchorPoint = Vector2.new(0.5, 1)
-	Hud.Position = UDim2.fromScale(0.5, profile.y)
-	Hud.Size = UDim2.fromScale(sizeScale.X, sizeScale.Y)
-end
-
-local function hideLegacyOnboardingPanel()
-	if OnboardingPanel and OnboardingPanel:IsA("GuiObject") then
-		OnboardingPanel.Visible = false
-	end
-end
-
-local function getTableModel()
-	return Workspace:FindFirstChild("CoinFlipTable")
-end
-
-local function getSeatRecord(seatId)
-	if typeof(seatId) ~= "string" then
-		return nil
-	end
-
-	return TableSeatSystem:GetSeatRecordByDisplayId(seatId)
-end
-
-local function getSeatPart(seatId)
-	local seatRecord = getSeatRecord(seatId)
-	if seatRecord and seatRecord.seat then
-		return seatRecord.seat
-	end
-
-	local tableModel = getTableModel()
-	local seatsFolder = tableModel and tableModel:FindFirstChild("Seats")
-	return seatsFolder and seatsFolder:FindFirstChild(seatId)
-end
-
-local function hideLegacySeatBillboards(seatState)
-	if not seatState or not seatState.seatDisplayEntries then
-		return
-	end
-
-	for _, entry in ipairs(seatState.seatDisplayEntries) do
-		local seatPart = getSeatPart(entry.seatId)
-		local billboard = seatPart and seatPart:FindFirstChild("SeatInfoBillboard")
-		if billboard and billboard:IsA("BillboardGui") then
-			billboard.Enabled = false
-		end
-	end
-end
-
-local function isGamepadInputType(inputType)
+local function isGamepadInputType(inputType): boolean
 	return inputType == Enum.UserInputType.Gamepad1
 		or inputType == Enum.UserInputType.Gamepad2
 		or inputType == Enum.UserInputType.Gamepad3
@@ -396,145 +179,155 @@ local function isGamepadInputType(inputType)
 		or inputType == Enum.UserInputType.Gamepad8
 end
 
-local function getFlipInputIconKeyCode()
-	if UserInputService.TouchEnabled then
-		return nil
-	end
-
-	local lastInputType = UserInputService:GetLastInputType()
-	if
-		isGamepadInputType(lastInputType) or (UserInputService.GamepadEnabled and not UserInputService.KeyboardEnabled)
-	then
-		return FLIP_GAMEPAD_KEY
-	end
-
-	return FLIP_KEYBOARD_KEY
+local function isCurrentlyUsingGamepad(): boolean
+	local lastInput = UserInputService:GetLastInputType()
+	return isGamepadInputType(lastInput) or (UserInputService.GamepadEnabled and not UserInputService.KeyboardEnabled)
 end
 
-local function refreshFlipInputIcon(canRequestFlip)
-	local keyCode = getFlipInputIconKeyCode()
-	FlipInputIcon.Visible = canRequestFlip == true and keyCode ~= nil
-	if not keyCode then
-		if FlipInputKeyboardLabel and FlipInputKeyboardLabel:IsA("TextLabel") then
-			FlipInputKeyboardLabel.Visible = false
+local function getInputTypeName(inputObject): string
+	if inputObject and inputObject.UserInputType then
+		return inputObject.UserInputType.Name
+	end
+	return UserInputService:GetLastInputType().Name
+end
+
+local function getSeatPart(seatId)
+	if typeof(seatId) ~= "string" then
+		return nil
+	end
+	local seatRecord = TableSeatSystem:GetSeatRecordByDisplayId(seatId)
+	if seatRecord and seatRecord.seat then
+		return seatRecord.seat
+	end
+	local tableModel = Workspace:FindFirstChild("CoinFlipTable")
+	local seatsFolder = tableModel and tableModel:FindFirstChild("Seats")
+	return seatsFolder and seatsFolder:FindFirstChild(seatId)
+end
+
+local function hideLegacySeatBillboards(seatState)
+	if not seatState or not seatState.seatDisplayEntries then
+		return
+	end
+	for _, entry in ipairs(seatState.seatDisplayEntries) do
+		local seatPart = getSeatPart(entry.seatId)
+		local billboard = seatPart and seatPart:FindFirstChild("SeatInfoBillboard")
+		if billboard and billboard:IsA("BillboardGui") then
+			billboard.Enabled = false
 		end
+	end
+end
+
+local function refreshTopSafeClearance()
+	local topInset = GuiService.TopbarInset
+	local minTopPx = math.max(math.floor(topInset.Max.Y) + 10, 56)
+	TopLeft.Position = UDim2.new(0, 12, 0, minTopPx)
+end
+
+local function refreshFlipInputHint(canRequestFlip: boolean)
+	if UserInputService.TouchEnabled then
+		FlipKeyBadge.Visible = false
+		FlipTitle.Position = UDim2.fromScale(0.5, 0.5)
+		AutoGamepadHint.Visible = false
 		return
 	end
 
-	local image = UserInputService:GetImageForKeyCode(keyCode)
-	local useKeyboardText = image == "" and keyCode == FLIP_KEYBOARD_KEY
-	FlipInputIcon.AnchorPoint = Vector2.new(0.5, 0.5)
-	FlipInputIcon.SizeConstraint = Enum.SizeConstraint.RelativeXY
-	FlipInputIcon.Position = useKeyboardText and FLIP_KEYBOARD_ICON_POSITION or FLIP_GAMEPAD_ICON_POSITION
-	FlipInputIcon.Size = useKeyboardText and FLIP_KEYBOARD_ICON_SIZE or FLIP_GAMEPAD_ICON_SIZE
-	FlipInputIcon.BackgroundTransparency = useKeyboardText and 0.12 or 1
-	FlipInputIcon.BackgroundColor3 = useKeyboardText and Color3.fromRGB(36, 31, 30) or Color3.fromRGB(255, 255, 255)
-	FlipInputIcon.ImageTransparency = useKeyboardText and 1 or 0
-	FlipInputIcon.Image = useKeyboardText and "" or image
-	local iconStroke = FlipInputIcon:FindFirstChildOfClass("UIStroke")
-	if iconStroke then
-		iconStroke.Enabled = useKeyboardText
-		iconStroke.Color = Color3.fromRGB(255, 238, 170)
-		iconStroke.Transparency = 0.18
-		iconStroke.Thickness = 1
+	local usingGamepad = isCurrentlyUsingGamepad()
+	AutoGamepadHint.Visible = usingGamepad
+	FlipKeyBadge.Visible = canRequestFlip
+	FlipTitle.Position = if canRequestFlip then UDim2.fromScale(0.49, 0.48) else UDim2.fromScale(0.54, 0.48)
+
+	if not canRequestFlip then
+		return
 	end
-	if FlipInputKeyboardLabel and FlipInputKeyboardLabel:IsA("TextLabel") then
-		FlipInputKeyboardLabel.Visible = useKeyboardText
-		if useKeyboardText then
-			local keyText = UserInputService:GetStringForKeyCode(keyCode)
-			if keyText == "" or keyText:match("^%s+$") then
-				keyText = keyCode.Name
-			end
-			FlipInputKeyboardLabel.AnchorPoint = Vector2.new(0.5, 0.5)
-			FlipInputKeyboardLabel.Position = UDim2.fromScale(0.5, 0.5)
-			FlipInputKeyboardLabel.Size = UDim2.fromScale(1, 1)
-			FlipInputKeyboardLabel.BackgroundTransparency = 1
-			FlipInputKeyboardLabel.ZIndex = FlipInputIcon.ZIndex + 1
-			FlipInputKeyboardLabel.TextColor3 = Color3.fromRGB(255, 238, 170)
-			FlipInputKeyboardLabel.TextTransparency = 0
-			FlipInputKeyboardLabel.Text = string.upper(keyText)
+
+	local keyCode = if usingGamepad then FLIP_GAMEPAD_KEY else FLIP_KEYBOARD_KEY
+	local image = UserInputService:GetImageForKeyCode(keyCode)
+	if usingGamepad and image ~= "" then
+		FlipKeyBadge.Image = image
+		FlipKeyBadge.ImageTransparency = 0
+		FlipKeyBadge.BackgroundTransparency = 1
+		FlipKeyText.Visible = false
+		local stroke = FlipKeyBadge:FindFirstChildOfClass("UIStroke")
+		if stroke then
+			stroke.Enabled = false
+		end
+	else
+		FlipKeyBadge.Image = ""
+		FlipKeyBadge.ImageTransparency = 1
+		FlipKeyBadge.BackgroundTransparency = 0.1
+		FlipKeyText.Visible = true
+		FlipKeyText.Text = if usingGamepad then "R2" else "SPACE"
+		local stroke = FlipKeyBadge:FindFirstChildOfClass("UIStroke")
+		if stroke then
+			stroke.Enabled = true
 		end
 	end
 end
 
-local function applyGameplayVisibility(isVisible)
-	local showHud = isVisible == true and not isGrowthFrameOpen()
+local function updateGoalBarVisibility()
+	local showHud = currentSeatId ~= nil and not uiController.HasOpenWindow()
+	local blockedByNotification = uiController.HasActiveNotification()
+	GoalBar.Visible = showHud and not blockedByNotification and GoalText.Text ~= ""
+end
+
+local function applyGameplayVisibility(isSeated: boolean)
+	local showHud = isSeated == true and not uiController.HasOpenWindow()
 	local canRequestFlip = showHud and not currentFlipInProgress and not awaitingFlipResponse
 
 	Hud.Visible = showHud
-	CoinFlipMenu.Visible = false
-	LeftPanel.Visible = showHud
-	RightPanel.Visible = showHud
-	RightStatsFrame.Visible = showHud and not currentLayoutIsMobilePortrait
-	UpgradeButtons.Visible = showHud
-	CenterPanel.Visible = showHud
-	if InputHints and InputHints:IsA("GuiObject") then
-		InputHints.Visible = false
-	end
-	ResultLabel.Visible = showHud
+	FlipButton.Active = canRequestFlip
+	AutoButton.Active = showHud
+	refreshFlipInputHint(canRequestFlip)
+	updateGoalBarVisibility()
+
 	if not showHud then
 		UnlockBanner.Visible = false
 		FirstMultiCoinBanner.Visible = false
-	end
-	FlipButton.Visible = showHud
-	FlipButton.Active = canRequestFlip
-	FlipButton.AutoButtonColor = canRequestFlip
-	AutoButton.Visible = showHud
-	AutoButton.Active = showHud
-	AutoButton.AutoButtonColor = showHud
-	refreshFlipInputIcon(canRequestFlip)
-	LegacyCashText.Visible = false
-	LegacyRebirthText.Visible = false
-
-	if TopBar and TopBar:IsA("GuiObject") then
-		TopBar.Visible = false
-	end
-	if RightBottom and RightBottom:IsA("GuiObject") then
-		RightBottom.Visible = false
-	end
-	if LegacyInventoryButton and LegacyInventoryButton:IsA("GuiObject") then
-		LegacyInventoryButton.Visible = false
-	end
-	if not showHud then
-		currentFlipInProgress = false
+		if not isSeated then
+			currentFlipInProgress = false
+		end
 	end
 end
 
-local function updateAutoButtonText()
-	AutoButton.Text = autoFlipEnabled and "Auto:On" or "Auto:Off"
-	local color = autoFlipEnabled and AUTO_BUTTON_ON_COLOR or AUTO_BUTTON_OFF_COLOR
-	AutoButton.TextColor3 = color
-	AutoButtonStroke.Color = color
+local function updateAutoButtonVisual()
+	AutoButtonLabel.Text = if autoFlipEnabled then "Auto: On" else "Auto: Off"
+	AutoButtonLabel.TextColor3 = Color3.fromRGB(255, 252, 244)
+	AutoButton.BackgroundColor3 = if autoFlipEnabled then Color3.fromRGB(42, 168, 84) else Color3.fromRGB(36, 25, 19)
+	AutoButton.BackgroundTransparency = if autoFlipEnabled then 0.04 else 0.16
+	if AutoButtonStroke and AutoButtonStroke:IsA("UIStroke") then
+		AutoButtonStroke.Color = if autoFlipEnabled
+			then Color3.fromRGB(168, 248, 192)
+			else Color3.fromRGB(238, 206, 148)
+		AutoButtonStroke.Transparency = if autoFlipEnabled then 0.15 else 0.35
+	end
 end
 
-local function setAutoFlipEnabled(isEnabled)
-	local shouldEnable = isEnabled == true and currentSeatId ~= nil and not isGrowthFrameOpen()
+local function setAutoFlipEnabled(isEnabled: boolean)
+	local shouldEnable = isEnabled == true and currentSeatId ~= nil and not uiController.HasOpenWindow()
 	if autoFlipEnabled == shouldEnable then
-		updateAutoButtonText()
+		updateAutoButtonVisual()
 		return
 	end
-
 	autoFlipEnabled = shouldEnable
 	autoFlipToken += 1
-	updateAutoButtonText()
+	updateAutoButtonVisual()
 end
 
-local function updateResultText(text, tone)
+local function updateResultText(text: string, tone: string)
 	resultFlashToken += 1
 	local token = resultFlashToken
-	local resultColor = Color3.fromRGB(232, 236, 242)
-
+	local resultColor = COLOR_CREAM
 	if tone == "Heads" then
-		resultColor = Color3.fromRGB(255, 225, 109)
+		resultColor = Color3.fromRGB(255, 224, 108)
 	elseif tone == "Tails" then
-		resultColor = Color3.fromRGB(255, 173, 156)
+		resultColor = Color3.fromRGB(255, 172, 154)
 	elseif tone == "Edge" then
-		resultColor = Color3.fromRGB(148, 231, 255)
+		resultColor = Color3.fromRGB(142, 232, 255)
 	end
 
 	ResultLabel.Text = text
 	ResultLabel.TextColor3 = resultColor
-	ResultLabel.TextTransparency = 0.24
+	ResultLabel.TextTransparency = 0.22
 	ResultLabel.TextStrokeTransparency = 0.45
 
 	local tween =
@@ -544,41 +337,42 @@ local function updateResultText(text, tone)
 		})
 	tween:Play()
 	tween.Completed:Once(function()
-		if resultFlashToken ~= token then
-			return
+		if resultFlashToken == token then
+			ResultLabel.TextColor3 = resultColor
 		end
-		ResultLabel.TextColor3 = resultColor
 	end)
 end
 
-local function showUnlockBanner(coinCount)
+local function showUnlockBanner(coinCount: number)
 	unlockBannerToken += 1
 	local token = unlockBannerToken
-	if Hud.Visible ~= true or CenterPanel.Visible ~= true then
+	if not Hud.Visible then
 		pendingUnlockBannerCoinCount = coinCount
 		return
 	end
-	UnlockBannerTitle.Text = "Coin Spread unlocked"
+	-- Keep the two celebration banners mutually exclusive so they never overlap.
+	firstMultiCoinBannerToken += 1
+	FirstMultiCoinBanner.Visible = false
+	UnlockBannerTitle.Text = "Coin Spread Unlocked!"
 	UnlockBannerDesc.Text = "More coins per flip starts now."
 	UnlockBannerCount.Text = `{coinCount} coins`
 	UnlockBanner.Visible = true
-	UnlockBanner.Position = UDim2.fromScale(0.5, -0.12)
-	UnlockBanner.BackgroundTransparency = 0.02
+	UnlockBanner.Position = UDim2.fromScale(0.5, 0.10)
+	UnlockBanner.BackgroundTransparency = 0.04
 
 	TweenService:Create(UnlockBanner, TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
-		Position = UDim2.fromScale(0.5, -0.09),
+		Position = UDim2.fromScale(0.5, 0.12),
 	}):Play()
 
 	task.delay(2.4, function()
 		if token ~= unlockBannerToken then
 			return
 		end
-
-		local tween =
-			TweenService:Create(UnlockBanner, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-				BackgroundTransparency = 1,
-				Position = UDim2.fromScale(0.5, -0.14),
-			})
+		local tween = TweenService:Create(
+			UnlockBanner,
+			TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+			{ BackgroundTransparency = 1, Position = UDim2.fromScale(0.5, 0.09) }
+		)
 		tween:Play()
 		tween.Completed:Once(function()
 			if token == unlockBannerToken then
@@ -588,31 +382,30 @@ local function showUnlockBanner(coinCount)
 	end)
 end
 
-local function showFirstMultiCoinBanner(coinCount)
+local function showFirstMultiCoinBanner(coinCount: number)
 	firstMultiCoinBannerToken += 1
 	local token = firstMultiCoinBannerToken
-	FirstMultiCoinTitle.Text = "First multi-coin flip"
+	-- Dismiss UnlockBanner immediately if the player flips right after unlocking Coin Spread.
+	unlockBannerToken += 1
+	UnlockBanner.Visible = false
+	FirstMultiCoinTitle.Text = "First Multi-Coin Flip!"
 	FirstMultiCoinDesc.Text = `{coinCount} coins, one bigger Cash moment.`
 	FirstMultiCoinBanner.Visible = true
-	FirstMultiCoinBanner.Position = UDim2.fromScale(0.5, 0.02)
-	FirstMultiCoinBanner.BackgroundTransparency = 0.02
+	FirstMultiCoinBanner.Position = UDim2.fromScale(0.5, 0.10)
+	FirstMultiCoinBanner.BackgroundTransparency = 0.04
 
 	TweenService:Create(FirstMultiCoinBanner, TweenInfo.new(0.16, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
-		Position = UDim2.fromScale(0.5, 0),
+		Position = UDim2.fromScale(0.5, 0.12),
 	}):Play()
 
 	task.delay(2.0, function()
 		if token ~= firstMultiCoinBannerToken then
 			return
 		end
-
 		local tween = TweenService:Create(
 			FirstMultiCoinBanner,
 			TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-			{
-				BackgroundTransparency = 1,
-				Position = UDim2.fromScale(0.5, 0.03),
-			}
+			{ BackgroundTransparency = 1, Position = UDim2.fromScale(0.5, 0.09) }
 		)
 		tween:Play()
 		tween.Completed:Once(function()
@@ -623,7 +416,7 @@ local function showFirstMultiCoinBanner(coinCount)
 	end)
 end
 
-local function buildResultCopy(args)
+local function buildResultCopy(args): (string, string)
 	local reward = args.reward or 0
 	local rewardCopy = `+$ {Util.FormatNumber(reward, true)}`
 	local tableBonusCopy = ""
@@ -631,7 +424,7 @@ local function buildResultCopy(args)
 		tableBonusCopy = " Table Bonus shared"
 	end
 	local coinCount = args.coinCount or 1
-	local headsCount = args.headsCount or (args.result == "Heads" and 1 or 0)
+	local headsCount = args.headsCount or (if args.result == "Heads" then 1 else 0)
 	local roundSuccess = args.roundSuccess == true or args.result == "Heads"
 
 	if args.edgeStand == true then
@@ -645,7 +438,6 @@ local function buildResultCopy(args)
 		if reward > 0 then
 			return `Tails! {rewardCopy}`, "Tails"
 		end
-
 		return "Tails! Streak reset.", "Tails"
 	end
 
@@ -660,14 +452,12 @@ local function buildResultCopy(args)
 		if comboName and comboName ~= "Heads" then
 			return `{headsCount}/{coinCount} Heads! {comboName} {rewardCopy}`, "Heads"
 		end
-
 		return `{headsCount}/{coinCount} Heads! {rewardCopy}`, "Heads"
 	end
 
 	if reward > 0 then
 		return `{headsCount}/{coinCount} Heads. Streak reset. {rewardCopy}`, "Tails"
 	end
-
 	return `{headsCount}/{coinCount} Heads. Streak reset.`, "Tails"
 end
 
@@ -677,25 +467,16 @@ local function getCelebrationMilestone(args)
 			return args.comboMilestone
 		end
 	end
-
 	return args.streakMilestone or args.comboMilestone
 end
 
-local function getInputTypeName(inputObject)
-	if inputObject and inputObject.UserInputType then
-		return inputObject.UserInputType.Name
-	end
-
-	return UserInputService:GetLastInputType().Name
-end
-
-local function requestFlip(inputSource, inputObject)
-	if isGrowthFrameOpen() then
+local function requestFlip(inputSource, inputObject): boolean
+	if uiController.HasOpenWindow() then
 		return false
 	end
 
 	local now = os.clock()
-	if awaitingFlipResponse or now < localFlipCooldownEndsAt then
+	if awaitingFlipResponse or currentFlipInProgress or now < localFlipCooldownEndsAt then
 		return false
 	end
 
@@ -717,16 +498,18 @@ local function requestFlip(inputSource, inputObject)
 	updateResultText("Flipping...", "Neutral")
 	playSfx("flipPress")
 
-	task.delay(0.45, function()
+	task.delay(0.85, function()
 		if activeFlipRequestToken ~= requestToken or not awaitingFlipResponse then
 			return
 		end
-
 		awaitingFlipResponse = false
 		currentFlipInProgress = false
-		localFlipCooldownEndsAt = os.clock() + 0.05
+		localFlipCooldownEndsAt = math.max(localFlipCooldownEndsAt, os.clock() + 0.15)
 		applyGameplayVisibility(currentSeatId ~= nil)
 		updateResultText("Flip not ready.", "Neutral")
+		if autoFlipEnabled and currentSeatId ~= nil and not uiController.HasOpenWindow() then
+			scheduleAutoFlipRequest()
+		end
 	end)
 
 	return true
@@ -736,195 +519,186 @@ local function clearGuideHighlight()
 	if not currentGuideButton then
 		return
 	end
-
 	uiController.SetGuideButton(nil)
 	currentGuideButton = nil
-	currentGuideFrame = nil
 end
 
-local function applyGuidePromptZIndex()
-	GuidePrompt.ZIndex = GUIDE_PROMPT_ZINDEX
-	for _, descendant in ipairs(GuidePrompt:GetDescendants()) do
-		if descendant:IsA("GuiObject") then
-			descendant.ZIndex = GUIDE_PROMPT_ZINDEX + 1
-		end
-	end
-end
-
-local function setGuideHighlight(button, frame)
-	local resolvedFrame = frame or button
-	if currentGuideButton == button and currentGuideFrame == resolvedFrame then
+local function setGuideHighlight(button)
+	if currentGuideButton == button then
 		return
 	end
-
 	clearGuideHighlight()
 	if not button then
 		return
 	end
-
-	uiController.SetGuideButton(button, frame)
+	uiController.SetGuideButton(button)
 	currentGuideButton = button
-	currentGuideFrame = resolvedFrame
 end
 
-local function getGuideCopy(onboarding)
-	local stepKey = onboarding and onboarding.currentStep
-	if stepKey == "firstFlip" then
-		return "Heads give Cash. Streaks boost Cash rewards.", "FLIP"
-	end
-	if stepKey == "buyUpgrade" then
-		if onboarding.canBuyTargetUpgrade == true then
-			return "Upgrade Value to earn more from Heads.", "UPGRADE"
-		end
-		return "Flip until Value is ready.", "FLIP"
-	end
-	if stepKey == "rebirth" then
-		if onboarding.canRebirth ~= true then
-			local cashToRebirth = onboarding.cashToRebirth
-			local cashText = if typeof(cashToRebirth) == "number" and cashToRebirth > 0
-				then `$ {Util.FormatNumber(cashToRebirth, true)} more`
-				else `$ {Util.FormatNumber(onboarding.rebirthMinCash or 0, true)} Cash`
-			local coinSpreadName = onboarding.coinSpreadName or "Coin Spread"
-			local coinSpreadCost = onboarding.coinSpreadCost or 1
-			return `Need {cashText} for Rebirth. {coinSpreadCost} RP buys {coinSpreadName}: +1 coin/flip.`, "FLIP"
-		end
-		return "Rebirth turns this run into permanent points.", "REBIRTH"
-	end
-	if stepKey == "coinBuy" then
-		return `Buy {onboarding.targetCoinName or "a new Coin"} for better Cash and Luck.`, "BUY COIN"
-	end
-	if stepKey == "coinEquip" then
-		return `Equip {onboarding.targetCoinName or "your new Coin"} to use its bonus.`, "EQUIP"
-	end
+-- Update single-line GoalBar (strictly non-blocking, reflects real authoritative state, yields to Notifications)
+local function refreshGoalBar()
+	local cash = getDisplayCash()
+	local derived = currentRunSnapshot.derivedStats or {}
+	local rebirthState = currentRunSnapshot.rebirthState or ClientData:GetOneData("rebirthState") or {}
+	local loadoutState = currentRunSnapshot.loadoutState or ClientData:GetOneData("loadoutState") or {}
+	local stepKey = currentOnboarding and currentOnboarding.currentStep
 
-	return "", ""
-end
-
-local function openCurrentGuideTarget()
-	if not currentOnboarding then
-		return nil
-	end
-
-	local stepKey = currentOnboarding.currentStep
-	if stepKey == "rebirth" and currentOnboarding.canRebirth ~= true then
-		requestFlip("guideRebirthGoal")
-		return FlipButton
-	end
-	if currentOnboarding.shouldGuide ~= true then
-		return nil
-	end
+	currentGoalAction = nil
+	GoalActionChip.Visible = false
+	GoalText.Size = UDim2.new(1, -48, 0.56, 0)
+	GoalText.TextXAlignment = Enum.TextXAlignment.Left
 
 	if stepKey == "firstFlip" then
-		requestFlip()
-		return FlipButton
-	end
-	if stepKey == "buyUpgrade" then
-		if currentOnboarding.canBuyTargetUpgrade == true then
-			return UpgradeMap[getGuideUpgradeKey(currentOnboarding)]
-		end
-		requestFlip()
-		return FlipButton
-	end
-	if stepKey == "rebirth" then
-		return SystemMgr.systems.RebirthSystem:OpenGuideRebirth()
-	end
-	if stepKey == "coinBuy" then
-		return SystemMgr.systems.EcoSystem:OpenGuideShopItem({
-			category = "coin",
-			itemId = currentOnboarding.targetCoinId,
-		})
-	end
-	if stepKey == "coinEquip" then
-		return SystemMgr.systems.EcoSystem:OpenGuideInventoryItem({
-			category = "coin",
-			itemId = currentOnboarding.targetCoinId,
-		})
+		GoalText.Text = "Goal: Flip your first coin"
+		GoalProgressFill.Size = UDim2.fromScale(0.08, 1)
+		GoalProgressFill.BackgroundColor3 = COLOR_GOLD
+		updateGoalBarVisibility()
+		return
 	end
 
-	return nil
+	if stepKey == "buyUpgrade" then
+		local targetCost = (currentOnboarding and currentOnboarding.targetUpgradeCost) or 12
+		local ratio = math.clamp(cash / math.max(targetCost, 1), 0, 1)
+		if ratio >= 1 then
+			GoalText.Text = `Goal: Buy your first upgrade ($ {Util.FormatNumber(targetCost, true)})`
+			GoalProgressFill.BackgroundColor3 = COLOR_EMERALD
+		else
+			GoalText.Text =
+				`Next: First Upgrade ($ {Util.FormatNumber(cash, true)} / $ {Util.FormatNumber(targetCost, true)})`
+			GoalProgressFill.BackgroundColor3 = COLOR_GOLD
+		end
+		GoalProgressFill.Size = UDim2.fromScale(math.max(ratio, 0.06), 1)
+		updateGoalBarVisibility()
+		return
+	end
+
+	-- Post-basic-tutorial: show ignorable Rebirth / Coin Spread / Collection goals
+	local rebirthCount = rebirthState.rebirth or ClientData:GetOneData(dataKey.rebirth) or 0
+	local minCash = rebirthState.rebirthMinCash
+		or (currentOnboarding and currentOnboarding.rebirthMinCash)
+		or RebirthPresets.GetFlipACoinRebirthMinCash(rebirthCount)
+	local pointGain = RebirthPresets.GetFlipACoinPointGain(cash, rebirthCount)
+	local canRebirth = pointGain > 0
+	local rebirthPoints = rebirthState.rebirthPoints or ClientData:GetOneData(dataKey.fateShards) or 0
+	local coinCount = derived.coinCount or 1
+	local coinSpreadCost = (currentOnboarding and currentOnboarding.coinSpreadCost) or 1
+
+	if coinCount <= 1 and rebirthPoints >= coinSpreadCost then
+		GoalText.Text = `Unlock 2 Coins/Flip ({coinSpreadCost} RP)`
+		GoalText.Size = UDim2.new(1, -118, 0.56, 0)
+		GoalText.TextXAlignment = Enum.TextXAlignment.Left
+		GoalProgressFill.Size = UDim2.fromScale(1, 1)
+		GoalProgressFill.BackgroundColor3 = COLOR_GOLD
+		GoalActionChip.Text = "Unlock"
+		GoalActionChip.Visible = true
+		currentGoalAction = "rebirth"
+		updateGoalBarVisibility()
+		return
+	end
+
+	if rebirthCount == 0 or canRebirth then
+		if canRebirth then
+			local hint = if coinCount <= 1 then "-> 2 Coins!" else ""
+			GoalText.Text = `Rebirth Ready! +{Util.FormatNumber(pointGain, true)} RP {hint}`
+			GoalText.Size = UDim2.new(1, -118, 0.56, 0)
+			GoalText.TextXAlignment = Enum.TextXAlignment.Left
+			GoalProgressFill.Size = UDim2.fromScale(1, 1)
+			GoalProgressFill.BackgroundColor3 = COLOR_EMERALD
+			GoalActionChip.Text = "Rebirth"
+			GoalActionChip.Visible = true
+			currentGoalAction = "rebirth"
+		else
+			local ratio = math.clamp(cash / math.max(minCash, 1), 0, 1)
+			local pct = math.floor(ratio * 100)
+			GoalText.Text = `Next Goal: Rebirth at $ {Util.FormatNumber(minCash, true)} ({pct}%)`
+			GoalProgressFill.Size = UDim2.fromScale(math.max(ratio, 0.04), 1)
+			GoalProgressFill.BackgroundColor3 = COLOR_CYAN
+		end
+		updateGoalBarVisibility()
+		return
+	end
+
+	-- After first rebirth + multi-coin unlocked: show next unowned Coin target
+	local ownedCoins = loadoutState.ownedCoins or ClientData:GetOneData(dataKey.ownedCoins) or {}
+	local nextCoin = nil
+	for _, item in ipairs(EcoPresets.GrowthShopItems.coin or {}) do
+		if ownedCoins[item.id] ~= true then
+			nextCoin = item
+			break
+		end
+	end
+	if nextCoin then
+		local ratio = math.clamp(cash / math.max(nextCoin.cost, 1), 0, 1)
+		if cash >= nextCoin.cost then
+			GoalText.Text = `Can Buy: {nextCoin.displayName}`
+			GoalText.Size = UDim2.new(1, -118, 0.56, 0)
+			GoalText.TextXAlignment = Enum.TextXAlignment.Left
+			GoalActionChip.Text = "View"
+			GoalActionChip.Visible = true
+			currentGoalAction = { kind = "collectionCoin", itemId = nextCoin.id }
+		else
+			GoalText.Text = `Next Coin: {nextCoin.displayName} ($ {Util.FormatNumber(cash, true)}/$ {Util.FormatNumber(
+				nextCoin.cost,
+				true
+			)})`
+		end
+		GoalProgressFill.Size = UDim2.fromScale(math.max(ratio, 0.04), 1)
+		GoalProgressFill.BackgroundColor3 = COLOR_GOLD
+	else
+		GoalText.Text = `Rebirth Progress: $ {Util.FormatNumber(cash, true)} / $ {Util.FormatNumber(minCash, true)}`
+		GoalProgressFill.Size = UDim2.fromScale(math.clamp(cash / math.max(minCash, 1), 0.04, 1), 1)
+		GoalProgressFill.BackgroundColor3 = COLOR_CYAN
+	end
+	updateGoalBarVisibility()
 end
 
+-- Basic tutorial ONLY guides firstFlip & first upgrade (buyUpgrade). Never mutates v4 server milestones.
 local function refreshGuide()
-	hideLegacyOnboardingPanel()
-	local showSoftRebirthGoal = currentOnboarding
-		and currentOnboarding.currentStep == "rebirth"
-		and currentOnboarding.canRebirth ~= true
-	if
-		not currentOnboarding
-		or currentOnboarding.isComplete == true
-		or (currentOnboarding.shouldGuide ~= true and not showSoftRebirthGoal)
-		or currentSeatId == nil
-	then
+	refreshGoalBar()
+
+	if not currentOnboarding or currentSeatId == nil or uiController.HasOpenWindow() then
 		GuidePrompt.Visible = false
 		clearGuideHighlight()
 		return
 	end
-
-	local message, actionText = getGuideCopy(currentOnboarding)
-	GuideMessage.Text = message
-	GuideActionButton.Text = actionText
-	GuideActionButton.Visible = true
-	applyGuidePromptZIndex()
 
 	local stepKey = currentOnboarding.currentStep
-	if stepKey == "rebirth" and currentOnboarding.canRebirth == true and RebirthFrame.Visible then
-		GuidePrompt.Visible = false
-		setGuideHighlight(SystemMgr.systems.RebirthSystem:OpenGuideRebirth())
-		return
-	end
-	if stepKey == "coinBuy" and ShopFrame.Visible then
-		GuidePrompt.Visible = false
-		setGuideHighlight(SystemMgr.systems.EcoSystem:OpenGuideShopItem({
-			category = "coin",
-			itemId = currentOnboarding.targetCoinId,
-		}))
-		return
-	end
-	if stepKey == "coinEquip" and InventoryFrame.Visible then
-		GuidePrompt.Visible = false
-		setGuideHighlight(SystemMgr.systems.EcoSystem:OpenGuideInventoryItem({
-			category = "coin",
-			itemId = currentOnboarding.targetCoinId,
-		}))
-		return
-	end
-	if isGrowthFrameOpen() then
-		GuidePrompt.Visible = false
-		clearGuideHighlight()
-		return
-	end
+	GuideActionButton.Visible = false
+
 	if stepKey == "firstFlip" then
-		GuideActionButton.Visible = false
+		GuideMessage.Text = "Flip your coin! Heads pay Cash and build your Streak."
 		GuidePrompt.Visible = Hud.Visible
 		setGuideHighlight(FlipButton)
 		return
 	end
+
 	if stepKey == "buyUpgrade" then
-		GuideActionButton.Visible = false
-		GuidePrompt.Visible = Hud.Visible
-		if currentOnboarding.canBuyTargetUpgrade == true then
-			setGuideHighlight(UpgradeMap[getGuideUpgradeKey(currentOnboarding)])
+		local targetCost = currentOnboarding.targetUpgradeCost or 12
+		local canBuy = getDisplayCash() >= targetCost
+		if canBuy then
+			local targetKey = currentOnboarding.targetUpgradeKey
+			local targetButton = UpgradeMap[targetKey] or UpgradeMap.valueLevel
+			GuideMessage.Text = "Tap Value (or any upgrade) to earn more Cash per Heads!"
+			GuidePrompt.Visible = Hud.Visible
+			setGuideHighlight(targetButton)
 		else
+			GuideMessage.Text = `Flip again to reach $ {Util.FormatNumber(targetCost, true)} for your first upgrade.`
+			GuidePrompt.Visible = Hud.Visible
 			setGuideHighlight(FlipButton)
 		end
 		return
 	end
-	if stepKey == "rebirth" and currentOnboarding.canRebirth ~= true then
-		GuideActionButton.Visible = false
-		GuidePrompt.Visible = Hud.Visible
-		setGuideHighlight(FlipButton)
-		return
-	end
 
-	GuidePrompt.Visible = Hud.Visible
-	setGuideHighlight(GuideActionButton, GuidePrompt)
+	-- Basic tutorial complete: no persistent guide prompt or forced highlight
+	GuidePrompt.Visible = false
+	clearGuideHighlight()
 end
 
-local function scheduleAutoFlipRequest()
+scheduleAutoFlipRequest = function()
 	if not autoFlipEnabled then
 		return
 	end
-	if currentSeatId == nil or isGrowthFrameOpen() then
+	if currentSeatId == nil or uiController.HasOpenWindow() then
 		setAutoFlipEnabled(false)
 		return
 	end
@@ -937,31 +711,17 @@ local function scheduleAutoFlipRequest()
 		if token ~= autoFlipToken or not autoFlipEnabled then
 			return
 		end
-		if currentSeatId == nil or isGrowthFrameOpen() then
+		if currentSeatId == nil or uiController.HasOpenWindow() then
 			setAutoFlipEnabled(false)
 			return
 		end
-
 		requestFlip("autoFlip")
 	end)
 end
 
-local function handleFlipInput(_, inputState)
-	if inputState ~= Enum.UserInputState.Begin then
-		return Enum.ContextActionResult.Pass
-	end
-
-	if UserInputService:GetFocusedTextBox() then
-		return Enum.ContextActionResult.Pass
-	end
-
-	requestFlip("contextAction")
-	return Enum.ContextActionResult.Sink
-end
-
 local function updateInputActionContextState()
 	if inputActionContext then
-		inputActionContext.Enabled = not isGrowthFrameOpen()
+		inputActionContext.Enabled = not uiController.HasOpenWindow()
 	end
 end
 
@@ -972,26 +732,14 @@ local function createInputBinding(action, name, keyCode)
 	binding.Parent = action
 end
 
-local function bindFlipInputIconRefresh()
-	UserInputService.LastInputTypeChanged:Connect(function()
-		applyGameplayVisibility(currentSeatId ~= nil)
-	end)
-	UserInputService.GamepadConnected:Connect(function()
-		applyGameplayVisibility(currentSeatId ~= nil)
-	end)
-	UserInputService.GamepadDisconnected:Connect(function()
-		applyGameplayVisibility(currentSeatId ~= nil)
-	end)
-end
-
-local function bindInputActionSystem()
+local function bindInputActionSystem(): boolean
 	local context
 	local success = pcall(function()
 		context = Instance.new("InputContext")
 		context.Name = "CoinFlipGameplayInputContext"
 		context.Priority = 2000
 		context.Sink = true
-		context.Parent = Main
+		context.Parent = UIRuntime
 
 		local flipAction = Instance.new("InputAction")
 		flipAction.Name = "FlipCoin"
@@ -1003,7 +751,6 @@ local function bindInputActionSystem()
 			if UserInputService:GetFocusedTextBox() then
 				return
 			end
-
 			requestFlip("inputAction", inputObject)
 		end)
 
@@ -1013,10 +760,9 @@ local function bindInputActionSystem()
 		autoAction.Parent = context
 		createInputBinding(autoAction, "GamepadY", Enum.KeyCode.ButtonY)
 		autoAction.Pressed:Connect(function(inputObject)
-			if UserInputService:GetFocusedTextBox() then
+			if UserInputService:GetFocusedTextBox() or currentSeatId == nil then
 				return
 			end
-
 			CoinFlipSystem.Server:ReportInputAction({
 				action = "ToggleAutoFlip",
 				source = "inputAction",
@@ -1048,62 +794,145 @@ local function bindFlipInput()
 	if flipInputBound then
 		return
 	end
-
 	flipInputBound = true
 	if bindInputActionSystem() then
 		return
 	end
 
-	ContextActionService:BindActionAtPriority(
-		FlipInputActionName,
-		handleFlipInput,
-		false,
-		3,
-		FLIP_KEYBOARD_KEY,
-		FLIP_GAMEPAD_KEY
-	)
+	ContextActionService:BindActionAtPriority(FlipInputActionName, function(_, inputState)
+		if inputState ~= Enum.UserInputState.Begin or UserInputService:GetFocusedTextBox() then
+			return Enum.ContextActionResult.Pass
+		end
+		requestFlip("contextAction")
+		return Enum.ContextActionResult.Sink
+	end, false, 3, FLIP_KEYBOARD_KEY, FLIP_GAMEPAD_KEY)
 end
 
 local function updateTableOverview(seatState)
-	currentSeatState = seatState
 	hideLegacySeatBillboards(seatState)
 	if seatState and seatState.seatDisplayEntries then
 		EffectSystem:RefreshPersistentSeatCoins(nil, nil, {
 			seatDisplayEntries = seatState.seatDisplayEntries,
 		})
 	end
-	if TableOverview and TableOverview:IsA("GuiObject") then
-		TableOverview.Visible = false
-	end
-	if SpectatorFeed and SpectatorFeed:IsA("GuiObject") then
-		SpectatorFeed.Visible = false
-	end
 end
 
-local function setVisible(isVisible)
-	applyGameplayVisibility(isVisible)
-	if not isVisible then
-		setAutoFlipEnabled(false)
-		currentFlipInProgress = false
-		updateResultText("Waiting for seat assignment...", "Neutral")
-	end
-	refreshGuide()
-end
-
-local function requestInitialTableLookIfNeeded(isSeated)
+local function requestInitialTableLookIfNeeded(isSeated: boolean)
 	if initialTableLookRequested or not isSeated then
 		return
 	end
-
 	initialTableLookRequested = true
 	FirstPersonCamera.RequestInitialTableLook()
 end
 
-local function updateUpgradeButton(button, title, level, cost, isMaxed)
-	button.Title.Text = title
-	button.Level.Text = `Lv.{level}`
-	button.Cost.Text = isMaxed and "MAX" or `$ {Util.FormatNumber(cost, true)}`
-	button.AutoButtonColor = not isMaxed
+local function buildUpgradeEffectAndTip(upgradeKey: string, runData, derivedStats, isMaxed: boolean): (string, string)
+	local currentLevel = runData[upgradeKey] or 0
+	local nextRunData = table.clone(runData)
+	nextRunData[upgradeKey] = currentLevel + 1
+	local bonusStats = {
+		coinMultiplier = derivedStats.coinMultiplier or 1,
+		luckBonus = derivedStats.luckBonus or 0,
+		flipIntervalMultiplier = 1,
+	}
+
+	if upgradeKey == "valueLevel" then
+		local currCash = math.round(
+			GameConfig.FlipACoin.BaseReward * Presets.GetValueMultiplier(runData) * bonusStats.coinMultiplier
+		)
+		if isMaxed then
+			return `$ {Util.FormatNumber(currCash, true)}/Heads`,
+				`Value MAX: $ {Util.FormatNumber(currCash, true)} base Cash per Heads.`
+		end
+		local nextCash = math.round(
+			GameConfig.FlipACoin.BaseReward * Presets.GetValueMultiplier(nextRunData) * bonusStats.coinMultiplier
+		)
+		return `$ {Util.FormatNumber(currCash, true)}/Heads`,
+			`More Cash per Heads: $ {Util.FormatNumber(currCash, true)} -> $ {Util.FormatNumber(nextCash, true)}`
+	end
+
+	if upgradeKey == "comboLevel" then
+		local currPct = math.round(Presets.GetComboStep(runData) * 100)
+		if isMaxed then
+			return `+{currPct}%/streak`, `Combo MAX: +{currPct}% Cash bonus per streak step.`
+		end
+		local nextPct = math.round(Presets.GetComboStep(nextRunData) * 100)
+		return `+{currPct}%/streak`, `Bigger streak bonus: +{currPct}% -> +{nextPct}% per streak step`
+	end
+
+	if upgradeKey == "speedLevel" then
+		local currInterval = derivedStats.flipInterval or Presets.GetFlipInterval(runData, bonusStats)
+		local currText = `{math.round(currInterval * 100) / 100}s`
+		if isMaxed then
+			return `{currText} flip`, `Speed MAX: {currText} between flips.`
+		end
+		-- Derive next interval proportionally from current authoritative flipInterval without guessing hidden multipliers
+		local nextInterval =
+			math.max(GameConfig.FlipACoin.MinFlipInterval, currInterval * GameConfig.FlipACoin.SpeedDecay)
+		local nextText = `{math.round(nextInterval * 100) / 100}s`
+		return `{currText} flip`, `Flip sooner: {currText} -> {nextText} per flip`
+	end
+
+	-- biasLevel ("Luck") — explicitly distinguish visible base Heads chance vs settlement bonus traits
+	local currChance = derivedStats.headsChance or Presets.GetHeadsChance(runData, bonusStats)
+	local currPct = math.round(currChance * 1000) / 10
+	if isMaxed then
+		return `{currPct}% Heads`, `Luck MAX: {currPct}% visible base Heads chance (before coin traits).`
+	end
+	local nextChance = math.min(GameConfig.FlipACoin.MaxHeadsChance, currChance + GameConfig.FlipACoin.BiasStep)
+	local nextPct = math.round(nextChance * 1000) / 10
+	return `{currPct}% Heads`, `Visible base Heads chance: {currPct}% -> {nextPct}% (before coin traits)`
+end
+
+local function updateUpgradeCard(upgradeKey: string, button: TextButton, cash: number, runData, derivedStats, cost)
+	local level = runData[upgradeKey] or 0
+	local isMaxed = cost == nil
+	local affordable = not isMaxed and cash >= cost
+	local isPending = pendingUpgradeKey == upgradeKey
+	local effectText, tipText = buildUpgradeEffectAndTip(upgradeKey, runData, derivedStats, isMaxed)
+
+	button.TopRow.Title.Text = UpgradeTitles[upgradeKey]
+	button.TopRow.Level.Text = `Lv.{level}`
+	button.Effect.Text = effectText
+
+	local costPill = button.CostPill
+	local costLabel = costPill.Cost
+	local cardStroke = button:FindFirstChild("CardStroke")
+
+	if isMaxed then
+		costLabel.Text = "MAX"
+		costLabel.TextColor3 = Color3.fromRGB(54, 34, 20)
+		costPill.BackgroundColor3 = COLOR_COST_MAX_BG
+		if cardStroke and cardStroke:IsA("UIStroke") then
+			cardStroke.Color = COLOR_GOLD
+			cardStroke.Transparency = 0.1
+		end
+		button.Active = false
+	elseif isPending then
+		costLabel.Text = "..."
+		costLabel.TextColor3 = Color3.fromRGB(92, 68, 44)
+		costPill.BackgroundColor3 = COLOR_COST_UNAFFORDABLE_BG
+		button.Active = false
+	elseif affordable then
+		costLabel.Text = `$ {Util.FormatNumber(cost, true)}`
+		costLabel.TextColor3 = Color3.fromRGB(255, 252, 244)
+		costPill.BackgroundColor3 = COLOR_COST_AFFORDABLE_BG
+		if cardStroke and cardStroke:IsA("UIStroke") then
+			cardStroke.Color = Color3.fromRGB(244, 186, 56)
+			cardStroke.Transparency = 0
+		end
+		button.Active = true
+	else
+		costLabel.Text = `$ {Util.FormatNumber(cost, true)}`
+		costLabel.TextColor3 = Color3.fromRGB(112, 82, 54)
+		costPill.BackgroundColor3 = COLOR_COST_UNAFFORDABLE_BG
+		if cardStroke and cardStroke:IsA("UIStroke") then
+			cardStroke.Color = Color3.fromRGB(218, 194, 154)
+			cardStroke.Transparency = 0
+		end
+		button.Active = false
+	end
+
+	uiController.SetOneLineTip(button, { text = tipText })
 end
 
 local function showUpgradePurchasedFeedback(upgradeKey, previousSnapshot, currentSnapshot)
@@ -1111,18 +940,23 @@ local function showUpgradePurchasedFeedback(upgradeKey, previousSnapshot, curren
 	if not button then
 		return
 	end
-
-	local oldLevel = previousSnapshot.runData[upgradeKey] or 0
-	local newLevel = currentSnapshot.runData[upgradeKey] or oldLevel
-	local detail = `Lv.{oldLevel} -> Lv.{newLevel}`
+	local detail = `Lv.{previousSnapshot.runData[upgradeKey] or 0} -> Lv.{currentSnapshot.runData[upgradeKey] or 0}`
 	if upgradeKey == "valueLevel" then
-		detail = `Cash x{math.round((previousSnapshot.derivedStats.valueMultiplier or 1) * 100) / 100} -> x{math.round(
-			(currentSnapshot.derivedStats.valueMultiplier or 1) * 100
-		) / 100}`
+		local prevVal = math.round(
+			GameConfig.FlipACoin.BaseReward
+				* (previousSnapshot.derivedStats.valueMultiplier or 1)
+				* (previousSnapshot.derivedStats.coinMultiplier or 1)
+		)
+		local nextVal = math.round(
+			GameConfig.FlipACoin.BaseReward
+				* (currentSnapshot.derivedStats.valueMultiplier or 1)
+				* (currentSnapshot.derivedStats.coinMultiplier or 1)
+		)
+		detail = `$ {Util.FormatNumber(prevVal, true)} -> $ {Util.FormatNumber(nextVal, true)} / Heads`
 	elseif upgradeKey == "comboLevel" then
-		detail = `Streak +{math.round((previousSnapshot.derivedStats.comboStep or 0) * 100)}% -> +{math.round(
+		detail = `+{math.round((previousSnapshot.derivedStats.comboStep or 0) * 100)}% -> +{math.round(
 			(currentSnapshot.derivedStats.comboStep or 0) * 100
-		)}% per step`
+		)}% / streak`
 	elseif upgradeKey == "speedLevel" then
 		detail = `{math.round((previousSnapshot.derivedStats.flipInterval or 0) * 100) / 100}s -> {math.round(
 			(currentSnapshot.derivedStats.flipInterval or 0) * 100
@@ -1133,77 +967,37 @@ local function showUpgradePurchasedFeedback(upgradeKey, previousSnapshot, curren
 		) / 10}% Heads`
 	end
 
-	uiController.SetUnitJump(button, 0.08)
+	uiController.SetUnitJump(button, 0.06)
 	updateResultText(`{UpgradeTitles[upgradeKey]} upgraded: {detail}`, "Heads")
 end
 
-local function ensureLeaveButton()
-	local leaveButton = Content:FindFirstChild("LeaveSeatButton")
-	if leaveButton then
-		leaveButton.Visible = false
-		leaveButton.Active = false
-		leaveButton.AutoButtonColor = false
-		return leaveButton
+local function setVisible(isSeated: boolean, skipGuideRefresh: boolean?)
+	applyGameplayVisibility(isSeated)
+	if not isSeated then
+		setAutoFlipEnabled(false)
+		currentFlipInProgress = false
+		updateResultText("Waiting for seat assignment...", "Neutral")
 	end
-
-	return nil
+	if not skipGuideRefresh then
+		refreshGuide()
+	end
 end
 
-local function applyResponsiveLayout()
-	hideLegacyOnboardingPanel()
-	applyHudLayout()
-	applyGameplayVisibility(currentSeatId ~= nil)
-
-	if currentSeatState then
-		updateTableOverview(currentSeatState)
-	end
-	refreshGuide()
-end
-
-local function bindResponsiveLayout()
-	if responsiveLayoutBound then
+local function refreshCashAndUpgradeDisplays()
+	local displayCash = getDisplayCash()
+	CashValue.Text = `$ {Util.FormatNumber(displayCash, true)}`
+	if currentRunSnapshot.runData.valueLevel == nil then
 		return
 	end
-
-	responsiveLayoutBound = true
-	local camera = Workspace.CurrentCamera
-	if camera then
-		viewportSizeConnection = camera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
-			applyResponsiveLayout()
-		end)
-	end
-
-	cameraChangedConnection = Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
-		if viewportSizeConnection then
-			viewportSizeConnection:Disconnect()
-			viewportSizeConnection = nil
-		end
-
-		local currentCamera = Workspace.CurrentCamera
-		if currentCamera then
-			viewportSizeConnection = currentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
-				applyResponsiveLayout()
-			end)
-		end
-		applyResponsiveLayout()
-	end)
-end
-
-local function bindGrowthFrameVisibility()
-	for _, frame in ipairs(GrowthFrames) do
-		frame:GetPropertyChangedSignal("Visible"):Connect(function()
-			if frame.Visible then
-				setAutoFlipEnabled(false)
-			end
-			updateInputActionContextState()
-			applyGameplayVisibility(currentSeatId ~= nil)
-			if not isGrowthFrameOpen() and pendingUnlockBannerCoinCount then
-				local coinCount = pendingUnlockBannerCoinCount
-				pendingUnlockBannerCoinCount = nil
-				showUnlockBanner(coinCount)
-			end
-			refreshGuide()
-		end)
+	for upgradeKey, button in pairs(UpgradeMap) do
+		updateUpgradeCard(
+			upgradeKey,
+			button,
+			displayCash,
+			currentRunSnapshot.runData,
+			currentRunSnapshot.derivedStats,
+			currentRunSnapshot.nextCosts[upgradeKey]
+		)
 	end
 end
 
@@ -1214,22 +1008,71 @@ function CoinFlipUi.Init()
 	initialized = true
 
 	setVisible(false)
-	updateAutoButtonText()
-	hideLegacyOnboardingPanel()
+	updateAutoButtonVisual()
 	GuidePrompt.Visible = false
 	UnlockBanner.Visible = false
 	FirstMultiCoinBanner.Visible = false
-	ensureLeaveButton()
-	applyResponsiveLayout()
-	bindResponsiveLayout()
-	bindGrowthFrameVisibility()
-	bindFlipInputIconRefresh()
+	refreshTopSafeClearance()
+
+	local function bindViewport()
+		if viewportSizeConnection then
+			viewportSizeConnection:Disconnect()
+			viewportSizeConnection = nil
+		end
+		local camera = Workspace.CurrentCamera
+		if camera then
+			viewportSizeConnection = camera:GetPropertyChangedSignal("ViewportSize"):Connect(refreshTopSafeClearance)
+		end
+	end
+	bindViewport()
+	Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
+		bindViewport()
+		refreshTopSafeClearance()
+	end)
+
+	uiController.OnWindowStateChanged(function(hasOpenWindow)
+		if hasOpenWindow then
+			-- Stop Auto when any window opens; never auto-resume on close.
+			setAutoFlipEnabled(false)
+		end
+		updateInputActionContextState()
+		applyGameplayVisibility(currentSeatId ~= nil)
+		if not hasOpenWindow and pendingUnlockBannerCoinCount then
+			local coinCount = pendingUnlockBannerCoinCount
+			pendingUnlockBannerCoinCount = nil
+			showUnlockBanner(coinCount)
+		end
+		refreshGuide()
+	end)
+
+	uiController.OnNotificationActiveChanged(function()
+		updateGoalBarVisibility()
+	end)
+
+	ClientData:ObserveKeys({ dataKey.wins }, function(_, isInitial)
+		if initialized and not isInitial then
+			refreshCashAndUpgradeDisplays()
+			refreshGuide()
+		end
+	end)
+
+	UserInputService.LastInputTypeChanged:Connect(function()
+		applyGameplayVisibility(currentSeatId ~= nil)
+	end)
+	UserInputService.GamepadConnected:Connect(function()
+		applyGameplayVisibility(currentSeatId ~= nil)
+	end)
+	UserInputService.GamepadDisconnected:Connect(function()
+		applyGameplayVisibility(currentSeatId ~= nil)
+	end)
+
 	bindFlipInput()
 
-	uiController.SetButtonHoverAndClick(FlipButton, function()
+	uiController.BindButton(FlipButton, function()
 		requestFlip("hudButton")
 	end)
-	uiController.SetButtonHoverAndClick(AutoButton, function()
+
+	uiController.BindButton(AutoButton, function()
 		CoinFlipSystem.Server:ReportInputAction({
 			action = "ToggleAutoFlip",
 			source = "hudAuto",
@@ -1244,35 +1087,95 @@ function CoinFlipUi.Init()
 			end
 		end
 	end)
-	uiController.SetButtonHoverAndClick(GuideActionButton, function()
-		clearGuideHighlight()
-		openCurrentGuideTarget()
-		refreshGuide()
+
+	uiController.BindButton(GoalActionChip, function()
+		if currentGoalAction == "rebirth" then
+			SystemMgr.systems.RebirthSystem:OpenGuideRebirth()
+		elseif typeof(currentGoalAction) == "table" and currentGoalAction.kind == "collectionCoin" then
+			SystemMgr.systems.EcoSystem:OpenGuideShopItem({
+				category = "coin",
+				itemId = currentGoalAction.itemId,
+			})
+		end
 	end)
+
 	uiController.SetOneLineTip(StreakCard, {
 		text = "Round streak: successful flips in a row.",
 	})
 
 	for upgradeKey, button in pairs(UpgradeMap) do
+		local capturedKey = upgradeKey
 		button.Selectable = true
-		uiController.SetButtonHoverAndClick(button, function()
+		uiController.BindButton(button, function()
+			if pendingUpgradeKey ~= nil then
+				return
+			end
+			local cost = currentRunSnapshot.nextCosts[capturedKey]
+			local liveCash = getDisplayCash()
+			if cost == nil or liveCash < cost then
+				return
+			end
+			local expectedLevel = currentRunSnapshot.runData[capturedKey] or 0
+			pendingUpgradeKey = capturedKey
+			pendingUpgradeExpectedLevel = expectedLevel
+			pendingUpgradeToken += 1
+			local token = pendingUpgradeToken
+			updateUpgradeCard(
+				capturedKey,
+				button,
+				liveCash,
+				currentRunSnapshot.runData or {},
+				currentRunSnapshot.derivedStats or {},
+				cost
+			)
 			CoinFlipSystem.Server:BuyUpgrade({
-				upgradeType = upgradeKey,
+				upgradeType = capturedKey,
+				expectedLevel = expectedLevel,
 			})
+			task.delay(1.5, function()
+				if pendingUpgradeToken == token and pendingUpgradeKey == capturedKey then
+					pendingUpgradeKey = nil
+					pendingUpgradeExpectedLevel = nil
+					refreshCashAndUpgradeDisplays()
+					refreshGuide()
+				end
+			end)
 		end)
-		uiController.SetOneLineTip(button, {
-			text = UpgradeTips[upgradeKey],
-		})
 	end
 end
 
-function CoinFlipUi.SyncRunState(args)
+local function applyRunStateSnapshot(args, options)
 	local stateVersion = args.stateVersion
 	if typeof(stateVersion) == "number" then
 		if stateVersion < latestRunStateVersion then
 			return false
 		end
 		latestRunStateVersion = stateVersion
+	end
+
+	local incomingRunData = args.runData or {}
+	local rebirthChanged = args.rebirthState
+		and currentRunSnapshot.rebirthState
+		and args.rebirthState.rebirth ~= currentRunSnapshot.rebirthState.rebirth
+	if rebirthChanged then
+		-- Invalidate any in-flight coin reveal from the previous run so old reward masks never bleed into the new run.
+		flipPresentationVersion += 1
+		pendingFlipRevealReward = 0
+		currentFlipInProgress = false
+		setAutoFlipEnabled(false)
+		updateResultText(getReadyPrompt(), "Neutral")
+	end
+
+	if pendingUpgradeKey ~= nil then
+		local updatedLevel = incomingRunData[pendingUpgradeKey]
+		if
+			args.upgradePurchased == pendingUpgradeKey
+			or (typeof(updatedLevel) == "number" and updatedLevel ~= pendingUpgradeExpectedLevel)
+			or rebirthChanged
+		then
+			pendingUpgradeKey = nil
+			pendingUpgradeExpectedLevel = nil
+		end
 	end
 
 	local seatState = args.seatState or {}
@@ -1286,18 +1189,24 @@ function CoinFlipUi.SyncRunState(args)
 	end
 	local isSeated = currentSeatId ~= nil
 	currentFlipInterval = (args.derivedStats and args.derivedStats.flipInterval) or currentFlipInterval
-	local cash = args.cash or args.wins or 0
+	local cash = args.cash or args.wins or getLiveCash()
 	local previousRunSnapshot = currentRunSnapshot
 	local previousCoinCount = previousRunSnapshot.derivedStats.coinCount or 1
 	currentRunSnapshot = {
-		cash = cash,
-		runData = args.runData or {},
+		runData = incomingRunData,
 		nextCosts = args.nextCosts or {},
 		derivedStats = args.derivedStats or {},
+		rebirthState = args.rebirthState or previousRunSnapshot.rebirthState,
+		loadoutState = args.loadoutState or previousRunSnapshot.loadoutState,
 	}
+
+	if options and options.delayCashReveal then
+		pendingFlipRevealReward = math.max(options.delayCashReveal, 0)
+	end
+
 	local patch = {
 		[dataKey.wins] = cash,
-		[dataKey.runData] = args.runData,
+		[dataKey.runData] = incomingRunData,
 	}
 	if args.dailyClaim then
 		patch[dataKey.dailyClaim] = args.dailyClaim
@@ -1318,29 +1227,29 @@ function CoinFlipUi.SyncRunState(args)
 		patch[dataKey.rebirthTree] = args.rebirthState.rebirthTree
 	end
 	ClientData:ApplyPatch(patch)
-	CashValue.Text = `$ {Util.FormatNumber(cash, true)}`
-	ChanceValue.Text = `{math.round((args.derivedStats.headsChance or 0) * 1000) / 10}%`
-	StreakValue.Text = tostring(args.runData.currentStreak or 0)
-	SpeedValue.Text = `{math.round((args.derivedStats.flipInterval or 0) * 100) / 100}s`
 
-	for upgradeKey, button in pairs(UpgradeMap) do
-		local level = args.runData[upgradeKey] or 0
-		local cost = args.nextCosts[upgradeKey]
-		updateUpgradeButton(button, UpgradeTitles[upgradeKey], level, cost, cost == nil)
+	if not (options and options.deferVisualReveal) then
+		StreakValue.Text = tostring(currentRunSnapshot.runData.currentStreak or 0)
 	end
+	refreshCashAndUpgradeDisplays()
+
 	if args.upgradePurchased then
 		showUpgradePurchasedFeedback(args.upgradePurchased, previousRunSnapshot, currentRunSnapshot)
 	end
 
-	setVisible(isSeated)
-	updateTableOverview(seatState)
+	currentOnboarding = args.onboarding
+	setVisible(isSeated, true)
+	if not (options and options.skipSeatBroadcast) and not hasReceivedLiveSeatState then
+		updateTableOverview(seatState)
+	end
 	requestInitialTableLookIfNeeded(isSeated)
-	CoinFlipUi.UpdateOnboarding(args.onboarding)
-	pulseRecommendedUpgrade(args.onboarding)
+	refreshGuide()
+
 	if isSeated and ResultLabel.Text == "Waiting for seat assignment..." then
 		updateResultText(getReadyPrompt(), "Neutral")
 	end
-	local coinCount = args.derivedStats.coinCount or 1
+
+	local coinCount = currentRunSnapshot.derivedStats.coinCount or 1
 	if args.rebirthUpgradePurchased == "polishedStart" and coinCount > previousCoinCount then
 		pendingFirstMultiCoinFlip = firstMultiCoinFlipShown ~= true and previousCoinCount <= 1
 		updateResultText(`Coin Spread unlocked {coinCount} coins per flip.`, "Heads")
@@ -1350,9 +1259,22 @@ function CoinFlipUi.SyncRunState(args)
 	return true
 end
 
+function CoinFlipUi.SyncRunState(args)
+	return applyRunStateSnapshot(args, nil)
+end
+
 function CoinFlipUi.FlipResolved(args)
 	awaitingFlipResponse = false
 	currentFlipInProgress = true
+	flipPresentationVersion += 1
+	local flipVersion = flipPresentationVersion
+	-- Apply authoritative server state immediately so mid-flight bonuses (e.g. Table Bonus)
+	-- are never overwritten by a stale pre-animation snapshot when the coin lands.
+	applyRunStateSnapshot(args, {
+		delayCashReveal = args.reward or 0,
+		deferVisualReveal = true,
+		skipSeatBroadcast = true,
+	})
 	local isFirstMultiCoinFlip = args.coinCount and args.coinCount > 1 and pendingFirstMultiCoinFlip == true
 	if isFirstMultiCoinFlip then
 		pendingFirstMultiCoinFlip = false
@@ -1369,9 +1291,15 @@ function CoinFlipUi.FlipResolved(args)
 		coinId = args.equippedCoin or (args.loadoutState and args.loadoutState.equippedCoin),
 		shouldFollowCamera = not autoFlipEnabled,
 		landedCallback = function()
+			if flipVersion ~= flipPresentationVersion then
+				return
+			end
 			currentFlipInProgress = false
-			CoinFlipUi.SyncRunState(args)
+			pendingFlipRevealReward = 0
+			StreakValue.Text = tostring(currentRunSnapshot.runData.currentStreak or 0)
+			refreshCashAndUpgradeDisplays()
 			applyGameplayVisibility(currentSeatId ~= nil)
+			refreshGuide()
 
 			local resultCopy, resultTone = buildResultCopy(args)
 			updateResultText(resultCopy, resultTone)
@@ -1401,36 +1329,28 @@ function CoinFlipUi.FlipResolved(args)
 end
 
 function CoinFlipUi.SeatStateChanged(args)
-	local isSeated = args and args.seatState and args.seatState.isSeated
-	currentSeatId = isSeated and args.seatState.seatId or nil
-	local leaveButton = ensureLeaveButton()
+	hasReceivedLiveSeatState = true
+	local isSeated = args and args.seatState and args.seatState.isSeated == true
+	currentSeatId = if isSeated then args.seatState.seatId else nil
 	if not isSeated then
+		flipPresentationVersion += 1
+		pendingFlipRevealReward = 0
 		localFlipCooldownEndsAt = 0
 		awaitingFlipResponse = false
 		currentFlipInProgress = false
 		setAutoFlipEnabled(false)
 	end
-	setVisible(isSeated)
-	if leaveButton then
-		leaveButton.Visible = false
-	end
+	setVisible(isSeated, true)
 	updateTableOverview(args and args.seatState)
 	requestInitialTableLookIfNeeded(isSeated)
-	hideLegacyOnboardingPanel()
 	refreshGuide()
-	if isSeated then
-		if ResultLabel.Text == "Waiting for seat assignment..." then
-			updateResultText(getReadyPrompt(), "Neutral")
-		end
+	if isSeated and ResultLabel.Text == "Waiting for seat assignment..." then
+		updateResultText(getReadyPrompt(), "Neutral")
 	end
 end
 
 function CoinFlipUi.UpdateOnboarding(onboarding)
 	currentOnboarding = onboarding
-	hideLegacyOnboardingPanel()
-	if currentSeatState then
-		hideLegacySeatBillboards(currentSeatState)
-	end
 	refreshGuide()
 end
 
@@ -1442,12 +1362,10 @@ local function findFakeActorModel(fakeId)
 	if model and model:IsA("Model") then
 		return model
 	end
-
 	model = Workspace:FindFirstChild(fakeId, true)
 	if model and model:IsA("Model") then
 		return model
 	end
-
 	return nil
 end
 
@@ -1460,7 +1378,6 @@ local function getFakeHeadPoseMotor(model, motorName)
 			return descendant
 		end
 	end
-
 	return nil
 end
 
@@ -1468,7 +1385,6 @@ local function getFakeHeadPoseJointBase(joint)
 	if joint.ClassName == "AnimationConstraint" then
 		return joint.Transform
 	end
-
 	return joint.C0
 end
 
@@ -1484,8 +1400,7 @@ local function restoreFakeCoinLookMotor(joint, baseCFrame)
 	if not joint or not joint.Parent then
 		return
 	end
-
-	local propertyName = joint.ClassName == "AnimationConstraint" and "Transform" or "C0"
+	local propertyName = if joint.ClassName == "AnimationConstraint" then "Transform" else "C0"
 	TweenService:Create(joint, TweenInfo.new(FAKE_COIN_LOOK_RESTORE_DURATION, Enum.EasingStyle.Quad), {
 		[propertyName] = baseCFrame,
 	}):Play()
@@ -1495,20 +1410,18 @@ local function playFakeActorCoinLook(fakeId, focusPart)
 	if typeof(fakeId) ~= "string" or not focusPart or not focusPart:IsA("BasePart") then
 		return
 	end
-
 	local model = findFakeActorModel(fakeId)
 	local root = model and model:FindFirstChild("HumanoidRootPart")
 	if not model or not root or not root:IsA("BasePart") then
 		return
 	end
-
 	local neck = getFakeHeadPoseMotor(model, "Neck")
 	if not neck then
 		return
 	end
 	local waist = getFakeHeadPoseMotor(model, "Waist")
 	local neckBaseC0 = getFakeHeadPoseJointBase(neck)
-	local waistBaseC0 = waist and getFakeHeadPoseJointBase(waist) or nil
+	local waistBaseC0 = if waist then getFakeHeadPoseJointBase(waist) else nil
 	local token = (fakeCoinLookTokens[fakeId] or 0) + 1
 	fakeCoinLookTokens[fakeId] = token
 	local startedAt = os.clock()
@@ -1569,7 +1482,6 @@ function CoinFlipUi.ObservedFlip(args)
 	if args.userId == LocalPlayer.UserId then
 		return
 	end
-
 	local visual = EffectSystem:PlayCoinFlipVisual(nil, nil, {
 		seatId = args.seatId,
 		result = args.result,

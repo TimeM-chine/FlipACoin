@@ -23,7 +23,7 @@ local SENDER, SystemMgr
 local PlayerServerClass
 
 ---- client variables ----
-local LocalPlayer, PlayerGui, uiController, Main
+local LocalPlayer, PlayerGui, uiController, UIRuntime
 
 local GuiSystem = {
 	localOnlyMethods = {},
@@ -74,8 +74,8 @@ function GuiSystem:SetNotification(
 	else
 		if not uiController then
 			PlayerGui = LocalPlayer.PlayerGui
-			Main = PlayerGui:WaitForChild("Main")
-			uiController = require(Main:WaitForChild("uiController"))
+			UIRuntime = PlayerGui:WaitForChild("UIRuntime")
+			uiController = require(UIRuntime:WaitForChild("uiController"))
 		end
 		uiController.SetNotification(args)
 	end

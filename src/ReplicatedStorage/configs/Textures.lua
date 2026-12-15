@@ -36,6 +36,43 @@ Textures.UnclassifiedIcons = {
 	cash = "rbxassetid://119503428482490",
 }
 
+-- Cozy Golden Tavern UI v2 asset registry (local masters preserved in assets/ui_v2/)
+Textures.UI = table.freeze({
+	-- Icons
+	cash = "rbxassetid://99570694822726",
+	streak = "rbxassetid://138205852042535",
+	collection = "rbxassetid://88760536818865",
+	rebirth = "rbxassetid://74815752945600",
+	boosts = "rbxassetid://131428643412078",
+	settings = "rbxassetid://87872972402234",
+	flip = "rbxassetid://83088800097992",
+	auto = "rbxassetid://135310297270285",
+	more = "rbxassetid://109318781344050",
+	upgradeValue = "rbxassetid://108356218319037",
+	upgradeCombo = "rbxassetid://85007346046800",
+	upgradeSpeed = "rbxassetid://139566982902466",
+	upgradeLuck = "rbxassetid://80449411577493",
+	sound = "rbxassetid://77391977226407",
+	music = "rbxassetid://81113499177449",
+	studioQa = "rbxassetid://138827104876057",
+	goalCrown = "rbxassetid://106034186223781",
+	coinSpread = "rbxassetid://109815043305227",
+	ripple = "rbxassetid://14534331812",
+	-- 9-Slice Frames, Banners, Buttons & Decorative Overlays
+	frameWindowOak = "rbxassetid://84142013299782",
+	frameParchmentCard = "rbxassetid://114503324222273",
+	bannerHeaderRibbon = "rbxassetid://82702620861097",
+	frameToastScroll = "rbxassetid://114775974747579",
+	frameHudPill = "rbxassetid://110550432325886",
+	btnGold3d = "rbxassetid://130884928725867",
+	btnGreen3d = "rbxassetid://105327713575238",
+	btnWood3d = "rbxassetid://100935611787687",
+	btnRed3d = "rbxassetid://114613444784486",
+	btnPurple3d = "rbxassetid://115310713807400",
+	decorPedestalGlow = "rbxassetid://71108803666054",
+	decorVignette = "rbxassetid://109923276832278",
+})
+
 Textures.QuestTypeIcon = {
 	-- [Keys.QuestType.hatchEgg] = {
 	-- 	icon = "rbxassetid://13048949293",

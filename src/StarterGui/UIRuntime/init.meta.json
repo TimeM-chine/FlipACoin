@@ -1,0 +1,11 @@
+{
+	"ignoreUnknownInstances": true,
+	"className": "ScreenGui",
+	"properties": {
+		"ResetOnSpawn": false,
+		"DisplayOrder": 5,
+		"ScreenInsets": "DeviceSafeInsets",
+		"ClipToDeviceSafeArea": true,
+		"ZIndexBehavior": "Sibling"
+	}
+}

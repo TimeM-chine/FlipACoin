@@ -765,6 +765,7 @@ function EcoSystem:RequestShopPurchase(sender, player, args)
 		end
 		SystemMgr.systems.CoinFlipSystem:SyncPlayerState(SENDER, player, {
 			purchasedItem = item.id,
+			purchasedCategory = category,
 		})
 	else
 		--

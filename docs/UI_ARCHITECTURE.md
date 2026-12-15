@@ -158,7 +158,7 @@ legacy assets stay where they are.
 <!-- project-local:begin -->
 ## Flip A Coin UI Baseline
 
-- 当前 Studio Edit 树以 `StarterGui.Main`（含 `Main.Frames.{Shop, Boosts, Inventory, Rebirth, StudioQA, Mask}`、`Main.Elements`、`Main.Buttons`）、`StarterGui.Notifications`、`StarterGui.ToolTips` 与 `StarterGui.Templates` 为实际运行时根；`default.project.json` 将 `src/StarterGui` 映射至 `StarterGui` 并保持 `$ignoreUnknownInstances = true`，不覆盖 Studio 持有资源。
-- `StarterGui.Main.uiController` 同时提供新版 Controller 契约（`BindButton`、`RegisterView` / `UnregisterView`、`OpenWindow` / `CloseWindow`、`HasOpenWindow` / `GetOpenWindowId` / `OnWindowStateChanged`、`SetAudioAdapter` / `SetBackpackAdapter`）以及 Flip A Coin 既有 `Main` 面板、单频道优先级通知、手柄导航与新手引导高亮逻辑，保留现有手机/平板/手柄交互与布局。
-- 将视觉 UI 根迁移到 `UIRoot / UIFullscreen / UIRuntime` 属于需在 Flip A Coin Studio 中配合完成的资产/实例结构变更（Category F），迁移前维持现有 `Main` 根边界不变。
+- 当前 Studio 运行时根已按规范迁移至 `StarterGui.UIFullscreen`（`DisplayOrder = 0`, `None`, `BackdropDim`）、`StarterGui.UIRoot`（`DisplayOrder = 10`, `DeviceSafeInsets`, `Sibling`，含 `Persistent/TopNav`、`Scene/CoinFlipHUD`、`Windows/{Collection, Boosts, Rebirth, Settings, StudioQA}`、`Overlay/{Mask, RippleTemplate, GuidePrompt, UnlockBanner, FirstMultiCoinBanner}`）、`StarterGui.Notifications`（`DisplayOrder = 50`, `DeviceSafeInsets`, `Sibling`）、`StarterGui.ToolTips`（`DisplayOrder = 60`, `DeviceSafeInsets`, `Sibling`）、`StarterGui.UIRuntime`（`DisplayOrder = 5`, `DeviceSafeInsets`, `Sibling`, Rojo 同步脚本容器）与头顶模板 `StarterGui.Templates`。
+- 旧 `StarterGui.Main` 保留在 Studio Place 内作为只读禁用回滚快照（`Main.Enabled = false`, `Main.uiClient.Enabled = false`），未删除 `Main.ModuleScript` / `BreakTextures` / 旧资产；待 GOAL-001 验收稳定后再单独评估清理。
+- `StarterGui.UIRuntime.uiController` 为唯一 UI 交互控制器（零玩法系统 require，由 `uiClient.client.lua` 注入音频适配器），统一管理 `BindButton`（`Activated`）、视图注册表、互斥窗口栈、全屏与安全区遮罩、单频道优先级通知（含 `OnNotificationActiveChanged` 与 `GoalBar` 互斥避让）、单实例视口安全 `OneLineTip`、无压暗引导光环与手柄焦点管理。
 <!-- project-local:end -->

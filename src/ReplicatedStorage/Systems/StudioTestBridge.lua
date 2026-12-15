@@ -110,7 +110,7 @@ else
 	-- Runs the uiController callback bound to a button (logic, not physical input).
 	function helpers.click(button)
 		local playerGui = Players.LocalPlayer.PlayerGui
-		local uiContainer = playerGui:FindFirstChild("UIRuntime") or playerGui:WaitForChild("Main")
+		local uiContainer = playerGui:WaitForChild("UIRuntime")
 		local controller = require(uiContainer.uiController)
 		local recall = typeof(button) == "Instance" and controller.GetButtonRecall(button)
 		if not recall then

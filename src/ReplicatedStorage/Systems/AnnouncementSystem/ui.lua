@@ -2,8 +2,8 @@ local Players = game:GetService("Players")
 
 local LocalPlayer = Players.LocalPlayer
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
-local Main = PlayerGui:WaitForChild("Main")
-local uiController = require(Main:WaitForChild("uiController"))
+local UIRuntime = PlayerGui:WaitForChild("UIRuntime")
+local uiController = require(UIRuntime:WaitForChild("uiController"))
 
 local AnnouncementUi = {}
 
@@ -23,7 +23,7 @@ end
 function AnnouncementUi.PlayAnnouncement(args)
 	AnnouncementUi.Init()
 	local priority = AnnouncementUi.GetAnnouncementPriority(args)
-	if uiController.IsGrowthFrameOpen() and priority < 3 then
+	if uiController.HasOpenWindow() and priority < 3 then
 		return
 	end
 

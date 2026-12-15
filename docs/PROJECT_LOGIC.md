@@ -106,8 +106,8 @@ FlipACoin
   - `SystemMgrRegression`（仅 Studio 安装的框架回归套件）
 - `src/ServerScriptService`
   - 服务端启动入口和少量非系统脚本
-- `src/StarterGui/Main`
-  - 当前主 UI 容器和 `uiController`
+- `src/StarterGui/UIRuntime`
+  - Rojo 托管的 UI 运行时脚本容器（`uiController`、`uiClient`、`ContextActionMgr`）；视觉 UI 归 Studio `UIFullscreen / UIRoot / Notifications / ToolTips`
 - `src/StarterPlayer`
   - 客户端启动脚本
 - `src/ReplicatedFirst`
@@ -152,13 +152,11 @@ FlipACoin
 
 主 UI 阶段：
 
-- `src/StarterGui/Main/uiClient.client.lua`
-  - 关闭默认背包
-  - 做手柄适配；少量触屏样式兼容仍留存但不是当前目标平台
-  - 将 `Main.DisplayOrder` 提高，避免引擎 / legacy 覆盖层挡住主 UI 点击
-  - 隐藏当前主线不用的 legacy `OpeningUI.Frame`、`Notifications.TipFrame`，并禁用 `Main.Frames.noUse` 下旧 UI 的交互，避免它们覆盖主 UI hit test
-  - 把主界面的按钮统一绑到 `uiController`
-  - 关闭默认重置按钮
+- `src/StarterGui/UIRuntime/uiClient.client.lua`
+  - 启用 `UIRoot` / `UIFullscreen` 并保持旧 `Main` 禁用，关闭默认背包与默认重置按钮，隐藏旧 `Notifications.TipFrame`
+  - 注入 `MusicSystem` 音频适配器到 `uiController`（保持控制器零玩法依赖）
+  - 管理 `TopNav` 窄屏响应式折叠（`<= 900px` 收起次级入口到 `MoreDrawer`）
+  - 触屏端禁用默认 `TouchGui` 与 `PlayerModule` 移动控制
 
 结论：
 
@@ -926,47 +924,21 @@ Studio 中还会额外注册 `TestSystem`；生产运行时不 require、不创�
 
 文件：
 
-- `src/StarterGui/Main/uiController.lua`
+- `src/StarterGui/UIRuntime/uiController.lua`
 
-它已原地升级至 `docs/UI_ARCHITECTURE.md` 定义的现代 Controller 契约，同时完整保留 Flip A Coin 的 `StarterGui.Main` 视觉树与交互：
+它实现 `docs/UI_ARCHITECTURE.md` 现代 Controller 契约并服务于 `StarterGui.UIRoot` / `UIFullscreen` / `Notifications` / `ToolTips`：
 
-- 现代窗口与视图契约：`BindButton`、`RegisterView` / `UnregisterView`、`OpenWindow` / `CloseWindow`、`HasOpenWindow` / `GetOpenWindowId` / `OnWindowStateChanged`、`SetScene`、`SetPersistentVisible`、`PushOverlay` / `PopOverlay`、`SetAudioAdapter` / `SetBackpackAdapter`、`SetWindowDefaultSelection`
-- 既有主线能力：单频道优先级通知（含 `GetQaNotificationCount`）、按钮 hover/click 包装、新手引导 `MaskFrame` + ripple、`SetOneLineTip`、手柄二维导航 / 肩键切页 / 滚动跟随与 `ClosePanel` 输入上下文
-
-即使某些旧系统未启用，`uiController` 本身仍是当前活跃基础设施。
+- 视图与窗口：`BindButton`（`Activated`）、`RegisterView` / `UnregisterView`、`OpenWindow` / `CloseWindow`、`HasOpenWindow` / `GetOpenWindowId` / `OnWindowStateChanged`、`SetWindowBackHandler`、`SetWindowDefaultSelection`、`SetScene`、`SetPersistentVisible`、`PushOverlay` / `PopOverlay`、`SetAudioAdapter` / `SetBackpackAdapter`、`IsUsingGamepad`
+- 反馈与引导：单频道优先级通知（含 `OnNotificationActiveChanged` / `HasActiveNotification` / `GetQaNotificationCount`）、无压暗 `SetGuideButton` 光环、单实例视口安全 `SetOneLineTip`、手柄二维导航 / 肩键切页 / 滚动跟随与 `GrowthPanelInputContext`
 
 ### 10.2 当前首发玩法最关键的 UI 在哪里
 
-- `Main.Elements.CoinFlipHUD`
-- 桌面内的同桌轻量状态 / streak / flip 反馈节点
-- 当前预制 HUD 的三栏结构：
-  - `Content.LeftPanel`：Cash / Streak
-  - `Content.CenterPanel`：SeatLabel / ResultLabel / `FLIP` 主按钮 / `Auto:Off / Auto:On` 按钮 / `GuidePrompt` / `SpaceHint` / `GamepadRTHint`
-  - `Content.RightPanel`：Chance / Speed / 四个升级按钮
+- `UIRoot.Persistent.TopNav`：顶部右上导航栏（`Collection`、`Rebirth`、`Boosts`、`Settings` 及仅 Studio 可见的 `StudioQA`；窄屏自动折叠次级入口进 `MoreDrawer`），取代旧 TopbarPlus 单字母入口
+- `UIRoot.Scene.CoinFlipHUD`：入座主玩法 HUD（左上 `Cash` / `Streak`、顶部居中单行 `GoalBar` 与通知互斥、底部居中 `ResultBanner` / `FLIP` 含设备键帽提示 / `Auto`、右下 2×2 带数值说明的 `Value / Combo / Speed / Luck` 升级卡）
+- `UIRoot.Windows.{Collection, Boosts, Rebirth, Settings, StudioQA}`：统一 `Collection`（合并原 Shop / Inventory，支持分类、拥有筛选、当前装备差值对比、总加成与窄屏 `DetailOverlay`）、独立 `Boosts`（仅付费商品与 GamePass）、`Rebirth`（现金/RP/重置保留对比与 2×2 永久树）、`Settings` 与仅 Studio 的 `StudioQA`
+- `UIRoot.Overlay.{Mask, RippleTemplate, GuidePrompt, UnlockBanner, FirstMultiCoinBanner}`：基础教学仅覆盖首翻与首升，不伪造服务端 v4 里程碑；首次升级后由可忽略的 `GoalBar` 承接重生与双币进度
 
-这些由：
-
-- `CoinFlipSystem/ui.lua`
-- `EcoSystem/ui.lua`
-- `RebirthSystem/ui.lua`
-- `EffectSystem/init.lua`
-
-直接管理。
-
-当前约定：
-
-- 主 HUD 绑定读取 Studio 预制节点，不再为统计卡、升级按钮或离座按钮运行时创建兜底资源。
-- `CoinFlipSystem/ui.lua` 绑定 Flip HUD、run upgrade、多金币结果文案和 v4 引导高亮；不直接渲染 Shop / Inventory / Rebirth 面板内容，但会通过系统 UI 辅助方法打开并定位引导目标。
-- `EcoSystem/ui.lua` 绑定 TopbarPlus `Shop` / `Boosts` / `Inventory` 图标、兼容旧 `Buttons.CoinFlipMenu.ShopButton / InventoryButton`，并管理 `Frames.Shop / Boosts / Inventory`；Boosts 使用独立 Studio-authored 面板展示 `Products.flipACoin` 和 `GamePasses`，不会显示 Shop 的 Coin / Desk / Chair 侧栏。付费 id 未配置时按钮显示 `Set ID` 且不可点击。Shop 购买成功和 Inventory 装备成功后，服务端发轻 notification，客户端按同步 payload 播放购买 / 装备 SFX。
-- `RebirthSystem/ui.lua` 绑定 TopbarPlus `Rebirth` 图标、兼容旧 `Buttons.CoinFlipMenu.RebirthButton`，并管理 `Frames.Rebirth`。
-- `EffectSystem` 负责桌面 coin flip 表现，`CoinFlipSystem/ui.lua` 只调用它并等待落地回调。
-- 当前 in-play minimal HUD 是 Studio-authored 资源：TopbarPlus 是顶部入口，`CoinFlipMenu` 只保留兼容且玩法态隐藏，`Elements.cash / candy` 保留为 hidden legacy 节点但不再作为右上钱包显示，`CoinFlipHUD` 是全屏透明承载层，左下显示现金 / round streak，右下显示概率 / 速度 / Value / Luck，底部中心显示 `FLIP`、`Auto:Off / Auto:On`、`GuidePrompt` 和短结果提示；多金币结果复用 `ResultLabel`，单金币保持 `Heads! +$ 10` / `Tails! +$ 2`，多金币显示 `headsCount/coinCount`、combo 名、streak reset 和奖励，如 `2/3 Heads! Pair +$ 48` 或 `1/3 Heads. Streak reset. +$ 10`；Rebirth 永久升级 `Coin Spread` 提高 coin 数量时会短暂提示 `Coin Spread unlocked 2 coins per flip.`，并用 `UnlockBanner` / `FirstMultiCoinBanner` 做首次多金币解锁与首秀；`FlipButton.gamepadKeyImg` 用 `UserInputService:GetImageForKeyCode()` 显示当前输入方式对应的 R2 图片，键鼠端在同一 ImageLabel 内显示 Studio-authored `keyboardKeyText` 紧凑 Space 键帽兜底并放在 `FLIP` 按钮内部左侧，触屏端隐藏，旧 `InputHints` Frame 不再显示；`Main.Elements` 只保留 `CoinFlipHUD`、`cash`、`candy`、`ripple`，旧 `Buffs / Rewards / Quests / auto / blockInfo` 和旧 CoinFlip onboarding / spectator / overview 节点已从 Studio 资源中删除。
-- 多金币 Flip 会选择一枚 primary coin 承载玩家相机跟随与强落地 `coinLandingBurst`：primary 现在固定是视觉中位币，5 枚是第 `3` 枚、4 枚是第 `2` 枚；其他硬币只保留轻落地 pulse。
-- `Frames.Shop / Boosts / Inventory / Rebirth / Settings` 的主结构、布局、圆角、描边和文字约束均在 Studio 中维护；Shop / Boosts / Inventory 的 item 区域是 Studio-authored `ScrollingFrame + Template`，运行时从单个 `Template` clone 商品卡，不再依赖固定 `Item1` 到 `Item12` 卡片池或分页控件；Rebirth 面板复用 4 张 Studio-authored perk card 展示 `Coin Spread / Chain Start / Quick Start / Lucky Start`，升级 chip 和按钮都会标注当前 Rebirth Points 消耗；Shop / Boosts 卡片的 `Art.Image`、Preview 的 `PreviewScene.Icon` 和 Inventory 卡片的 `Icon.Image` 由 `EcoSystem/ui.lua` 绑定到 `Textures.FlipACoinItems` 临时 icon 配置，后续替换图片链接只需改 `src/ReplicatedStorage/configs/Textures.lua`；Shop / Boosts 商品卡隐藏独立价格标签，底部居中大 `BuyButton` 直接显示价格 / Robux 价格或 `Owned`；运行时代码只绑定按钮、更新图片 / 文本 / selected 状态、打开关闭、重置滚动位置和播放音效。触屏移动端打开面板时通过 `uiController` 套安全区尺寸 / 位置的重排逻辑已临时注释，等待移动端布局重做。
-- `Frames.Shop / Boosts / Inventory / Rebirth` 打开时会走 `uiController.OpenFrame()` 的轻遮罩，并由 `CoinFlipSystem/ui.lua` 隐藏 gameplay HUD，关闭后再恢复。
-- `uiController` 优先用 `GrowthPanelInputContext` 绑定 `ClosePanel = Escape / ButtonB`；Input Action System 不可用时回退到 `ContextActionService`。
-- 当前游戏具备基础触屏支持；`default.project.json` 设置 `StarterPlayer.DevTouchMovementMode = Scriptable`，`uiClient.client.lua` 在触屏设备上关闭 `GuiService.TouchControlsEnabled`、禁用已生成的 `TouchGui` 并停用 `PlayerModule` movement controls，因为当前玩法不需要移动 / 跳跃；触屏端隐藏 keyboard / gamepad 输入提示并把 ready 文案改为 `Tap FLIP`。`CoinFlipSystem/ui.lua` 仍保留 mobile HUD profile 分支代码，但当前按用户手动修好的手机端 UI 暂不启用该分支；`uiController.OpenFrame()` 的移动端 growth panel 重排与 viewport 刷新绑定仍临时注释。除非用户明确要求，Codex 后续不主动修改手机端 UI、布局或新增手机端逻辑。
-- 旧 `Stats` / `Actions` 容器如果仍存在，只是隐藏兼容遗留，不是当前主 HUD 数据源。
+旧 `StarterGui.Main` 保留在 Studio Place 中并设为禁用，不参与运行时主链路。
 
 ### 10.3 UI 延迟初始化模式
 

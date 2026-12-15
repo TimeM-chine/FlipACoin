@@ -48,9 +48,6 @@ local missingHotStreakSpotlightWarningShown = false
 -- 旧硬币 / 阴影模板的基准朝向；真实硬币空中姿态由最终平铺姿态反推，避免绕竖直轴自旋
 local CoinVisualBaseRot = CFrame.Angles(0, 0, math.rad(90))
 
----- [[ UI ]] ----
-local PlayerGui, Main, uiController
-
 local EffectSystem = {
 	localOnlyMethods = {
 		"PlayInsideEffects",

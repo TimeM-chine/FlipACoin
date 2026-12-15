@@ -377,6 +377,12 @@ function RebirthSystem:RequestRebirthUpgrade(sender, player, args)
 
 		local rebirthTree = normalizeRebirthTree(playerIns)
 		local currentLevel = rebirthTree[args.upgradeKey] or 0
+		if args.expectedLevel ~= nil then
+			if typeof(args.expectedLevel) ~= "number" or args.expectedLevel ~= currentLevel then
+				SystemMgr.systems.CoinFlipSystem:SyncPlayerState(SENDER, player)
+				return
+			end
+		end
 		if RebirthPresets.IsFlipACoinUpgradeMaxed(args.upgradeKey, currentLevel) then
 			return
 		end

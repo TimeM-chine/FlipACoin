@@ -273,6 +273,7 @@ local function syncPlayerState(self, player, extraArgs, useFlipResolved)
 		derivedStats = payload.derivedStats,
 		runData = payload.runData,
 		purchasedItem = payload.purchasedItem,
+		purchasedCategory = payload.purchasedCategory,
 		equippedItem = payload.equippedItem,
 		equippedCategory = payload.equippedCategory,
 	})
@@ -931,6 +932,12 @@ function CoinFlipSystem:BuyUpgrade(sender, player, args)
 
 	local runData = normalizeRunData(playerIns)
 	local currentLevel = runData[upgradeKey]
+	if args.expectedLevel ~= nil then
+		if typeof(args.expectedLevel) ~= "number" or args.expectedLevel ~= currentLevel then
+			syncPlayerState(self, player)
+			return
+		end
+	end
 	if Presets.IsUpgradeMaxed(upgradeKey, currentLevel) then
 		return
 	end

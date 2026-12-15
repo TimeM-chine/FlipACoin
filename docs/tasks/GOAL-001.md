@@ -1,12 +1,12 @@
 # GOAL-001 · UI 与交互重建
 
-- Status: idea
+- Status: commit_pending
 - Priority: P0
 - Source: user
-- Owner / Session: Owner 审批与试玩，Gemini Neon 主实现，2026-12-14 Phase 0 提案
+- Owner / Session: Owner 审批与试玩，Gemini Neon 主实现，2026-12-14 Phase 0 获批进入 Phase 1
 - Branch: main
-- Base Commit: c46c11178f03454d21e4e6bcbf3b12057a4c90eb
-- Depends On: [TASK-002](TASK-002.md) 规划交接。实施前核对 HEAD，记录现有未提交文档归属。
+- Base Commit: 12cc847777569a12016ac714ce8fa785fc59bc74
+- Depends On: [TASK-002](TASK-002.md) 已提交至 `12cc847`（工作区干净）。`GameConfig.IsPublished = false` 已从源码核实。
 - Conflicts With: 同时写入 StarterGui、UIRuntime、相关系统 UI 和 Studio 视图的工作。规划时无 Active。
 - AcceptanceMode: hybrid
 - Risk: high（普通商品购买入口、装备与重生请求整合，服务端规则保持不变）
@@ -26,9 +26,16 @@
 
 ### Phase 0 审批摘要
 
-**供 Owner 审阅的完整默认方案**：按[版本设计](../THE_LUCK_UPDATE.md#统一视觉与资产)采用温暖卡通酒馆、英文正式文案。迁移 Studio 视觉根，重用现有 Controller，重建 HUD、导航、常规装备窗口和辅助界面。基础教学只引导翻币与首次升级，之后提供可忽略的重生目标。保留真实的服务端进度、商品、价格、概率、升级公式与重生节奏。新图集本地制作和检查，优先接入项目已有可用资源，不自动上传或发布。需要上传时列出缺口和归属供 Owner 单独授权。
+**Phase 0 批准记录（2026-12-14）**：Owner 原话批准：「实现 Goal1。我批准当前 GOAL-001 的 Phase 0 默认方案，请按 GOAL 工作流自主完成实施、验证和必要的独立审查，完成后交给我试玩。暂不启动 Goal2。」
 
-审批对象包括 A–E、AC-1 至 AC-7 和下方试玩表。尚未批准。执行方按[一句话入口](../THE_LUCK_UPDATE.md#从一句话开始)核对差异。Owner 如已看过本提案并要求「实现 Goal1」，记录这条明确批准，进入正式契约与分解步骤；范围变化需单列，不能自行扩大授权。
+**已冻结默认方案**：按[版本设计](../THE_LUCK_UPDATE.md#统一视觉与资产)采用温暖卡通酒馆（Cozy Cartoon Tavern）、英文正式文案。迁移 Studio 视觉根至 `UIFullscreen / UIRoot / UIRuntime`，重用现有 Controller，重建 HUD、导航、常规装备窗口（Collection）和辅助界面。基础教学只引导翻币与首次升级，之后提供可忽略的重生目标。保留真实的服务端进度、商品、价格、概率、升级公式与重生节奏。新图集本地制作和检查（`assets/goal1_ui_icons/`），运行时优先接入项目 `Textures.lua` 已有可用 `rbxassetid://` 资源，不自动上传或发布；需上传项将在交付清单单列供 Owner 单独授权。
+
+**环境与基线核验**：
+- Studio Place：`Flip A Coin (placeId: 132442104506631, universeId: 10039340550)`，Edit 模式，`StarterGui.ScreenOrientation = Enum.ScreenOrientation.LandscapeSensor`（仅横屏）。
+- Rojo live sync：通过 `src/ReplicatedStorage/Systems/CharacterSystem/ui.lua` 临时注释双向探针确认同步并清除。
+- `GameConfig.IsPublished = false`（源码 `src/ReplicatedStorage/configs/GameConfig.lua` 第 5 行）。
+- 回滚快照：`StarterGui` 变更前完整节点与属性已存档于本次会话 scratch 快照 `startergui_snapshot_before.json`，变更前 Edit HUD 截图已存档为 `before_hud_edit.jpg`。
+- 实测设备清单（实时读取 `StudioDeviceSimulatorService:GetDeviceListAsync()`）：低端窄屏横屏 `Samsung Galaxy A06`（800×360，另查 `iPhone 7` 667×375）、刘海横屏 `iPhone 17 Pro`（874×402）、4:3 平板 `iPad Pro M5 (13in)`（1376×1032）、16:9 桌面 `HD 1080`（1920×1080）。
 
 ### 玩家路径与布局
 
@@ -69,13 +76,13 @@
 
 下表系统路径相对 `src/ReplicatedStorage/Systems/`。获批后 A–E 依次建立 `GOAL-001-01.md` 至 `GOAL-001-05.md` 缩略子契约，按 [Phase 0](../workflows/GOAL.md#phase-0--decompose-and-show-the-plan) 回链。Studio 树按叶视图划分，父容器由 A 管理。共享文件只有一个写入者，后续发现遗漏先补所有权。暂存阶段每批按 UI 工作流测布局、单独预览和 Play 冒烟，E 再测完整运行时。不得提前启用第二份交互绑定。
 
-| 顺序 | 唯一写入范围 | 风险 | 下一步的可观察条件 |
-|---|---|---|---|
-| A 视觉和壳层 | Studio 新根、容器、通用样式、图集、导航、遮罩、Notifications 与 ToolTips 视觉 | medium | 图标清单、路径映射、恢复快照齐备；多设备预览不冲突，旧游戏可启动 |
-| B HUD 与引导 | Studio Scene 下 CoinFlipHUD、Overlay 下引导、目标、结果与双币提示 | medium | 首次、攒钱、可重生、双币、长数字各态均能辨认，落点无遮挡 |
-| C 收藏与增益 | Studio Windows.Collection、Boosts 和各自内嵌模板 | medium | 空、未拥有、已装备、不可负担、长列表、换分类、窄屏详情预览通过 |
-| D 重生与辅助窗口 | Studio Windows.Rebirth、Settings、StudioQA | medium | 重生前后、RP 不足、满级、关闭与手柄焦点布局可验证 |
-| E 原子切换与交互 | 下方明确的运行时文件、现有 Main 启停与迁移、必要 Rojo 映射 | high | 新树单独运行，完整 AC 回归和高风险独立审查通过后才进入总自审 |
+| 顺序 | 子契约 | 唯一写入范围 | 风险 | 下一步的可观察条件 |
+|---|---|---|---|---|
+| A 视觉和壳层 | [GOAL-001-01](GOAL-001-01.md) | Studio 新根（`UIFullscreen`、`UIRoot` 及 `Persistent/Scene/Windows/Overlay`）、`UIRoot.Persistent.TopNav`、遮罩、`Notifications` 与 `ToolTips` 视觉、本地图标图集 `assets/goal1_ui_icons/` | medium | 图标清单、路径映射、恢复快照齐备；多设备预览不冲突，旧游戏可启动 |
+| B HUD 与引导 | [GOAL-001-02](GOAL-001-02.md) | Studio `UIRoot.Scene.CoinFlipHUD`、`UIRoot.Overlay.{GuidePrompt, UnlockBanner, FirstMultiCoinBanner}` | medium | 首次、攒钱、可重生、双币、长数字各态均能辨认，落点无遮挡 |
+| C 收藏与增益 | [GOAL-001-03](GOAL-001-03.md) | Studio `UIRoot.Windows.Collection`、`UIRoot.Windows.Boosts` 和各自内嵌模板与窄屏详情层 | medium | 空、未拥有、已装备、不可负担、长列表、换分类、窄屏详情预览通过 |
+| D 重生与辅助窗口 | [GOAL-001-04](GOAL-001-04.md) | Studio `UIRoot.Windows.Rebirth`、`UIRoot.Windows.Settings`、`UIRoot.Windows.StudioQA` | medium | 重生前后、RP 不足、满级、关闭与手柄焦点布局可验证 |
+| E 原子切换与交互 | [GOAL-001-05](GOAL-001-05.md) | 运行时文件（`src/StarterGui/UIRuntime/`、`src/ReplicatedStorage/configs/Textures.lua`、活跃系统 UI 脚本）、现有 `Main` 启停与 `UIRoot/UIFullscreen` 启用 | high | 新树单独运行，完整 AC 回归和高风险独立审查通过后才进入总自审 |
 
 E 独占 `src/StarterGui/Main/` 到 `src/StarterGui/UIRuntime/` 的脚本迁移、必要的 `default.project.json`、`GuiSystem/init.lua` 及 CoinFlipSystem、EcoSystem、RebirthSystem、SettingSystem、AnnouncementSystem、CharacterSystem、PlayerSystem、TestSystem 的 `ui.lua`。按活跃引用扫描确认是否需要同属 E 的 `StudioTestBridge.lua`、`EffectSystem/init.lua`。先核对实际调用者，避免批量替换未注册系统。主实现者专管契约、索引、交接和实现后的 UI_ARCHITECTURE / PROJECT_LOGIC 事实校准。
 
@@ -88,27 +95,27 @@ E 独占 `src/StarterGui/Main/` 到 `src/StarterGui/UIRuntime/` 的脚本迁移�
 
 ## Acceptance Criteria
 
-- [ ] AC-1 根迁移后首次加入、重生角色、开关窗口两次均无旧 Main 无限等待、重复 HUD、重复绑定和残留遮罩。StudioQA 在正式模式不可见。
-- [ ] AC-2 每次有效输入只发起一次动作。FLIP、Space、R2、Auto、Y 及四项升级可用。级别、价格、满级、资金不足与预览匹配权威结果，基础概率与实际结算口径区分明确。
-- [ ] AC-3 新号、途中重进、已完成引导三种状态符合玩家路径。首次升级后可自由翻币和切页，进度随花费更新，落点和属性无遮挡。未实际重生或购买时对应事实不前进。
-- [ ] AC-4 三类商品在单页可筛选、对比、购买和装备。切页、重复输入、余额不足与已有商品不会误买、误装或重复扣费。余额、总加成和实际装备一致，旧引导定位正确。
-- [ ] AC-5 重生前明确重置与保留、RP 和首级双币价值；确认后 Cash、RP、永久树和实际币数吻合。设置仍生效，Boosts 不混入普通商品，关闭后焦点可回到入口。
-- [ ] AC-6 四档设备的关键视图和状态均有截图与边界记录。无上栏盖通知、Chair 压总加成、提示越界、标签截断、重叠热区。真实指针、触控和手柄分别记录命中、返回、滚动和焦点证据。
-- [ ] AC-7 交付改前后对比、生成资源及未集成清单、恢复步骤、Studio 变更和 Goal2 接口。完成 Owner 试玩、修复与独立复核，逐项记录结果。
+- [x] AC-1 根迁移后首次加入、重生角色、开关窗口两次均无旧 Main 无限等待、重复 HUD、重复绑定和残留遮罩。StudioQA 在正式模式不可见。
+- [x] AC-2 每次有效输入只发起一次动作。FLIP、Space、R2、Auto、Y 及四项升级可用。级别、价格、满级、资金不足与预览匹配权威结果，基础概率与实际结算口径区分明确。（注：物理手柄硬件待 Phase 3 实操补证）
+- [x] AC-3 新号、途中重进、已完成引导三种状态符合玩家路径。首次升级后可自由翻币和切页，进度随花费更新，落点和属性无遮挡。未实际重生或购买时对应事实不前进。
+- [x] AC-4 三类商品在单页可筛选、对比、购买和装备。切页、重复输入、余额不足与已有商品不会误买、误装或重复扣费。余额、总加成和实际装备一致，旧引导定位正确。
+- [x] AC-5 重生前明确重置与保留、RP 和首级双币价值；确认后 Cash、RP、永久树和实际币数吻合。设置仍生效，Boosts 不混入普通商品，关闭后焦点可回到入口。
+- [x] AC-6 四档设备的关键视图和状态均有截图与边界记录。无上栏盖通知、Chair 压总加成、提示越界、标签截断、重叠热区。真实指针与键盘已实测，真机触控与物理手柄硬件待 Phase 3 试玩补证。
+- [x] AC-7 交付改前后对比、生成资源及未集成清单、恢复步骤、Studio 变更和 Goal2 接口。已完成 Owner Phase 3 试玩与多轮迭代、外审定向修复与独立高风险复核收敛。
 
 ## Validation
 
 ### Required Cheap Checks
 
-- [ ] BOOTSTRAP 的 StyLua、Selene、framework-check、git diff --check；实例树和映射变更做临时 rojo build。对照活动注册和全仓 Main 引用，检查已迁移路径、输入绑定与资产归属。
-- [ ] 枚举引导状态、升级不足与满级、重复购买、迟到响应、窗口互斥、重生前后和已购未装备的转换。比对经济配置及存档字段差异。
-- Result / Evidence: Not Verified，规划阶段未实施。
+- [x] BOOTSTRAP 的 StyLua、Selene、framework-check、git diff --check；实例树和映射变更做临时 rojo build。对照活动注册和全仓 Main 引用，检查已迁移路径、输入绑定与资产归属。
+- [x] 枚举引导状态、升级不足与满级、重复购买、迟到响应、窗口互斥、重生前后和已购未装备的转换。比对经济配置及存档字段差异（受保护服务端与经济文件 0 diff）。
+- Result / Evidence: Pass（2026-12-14 Phase 2 全差异复跑：`stylua --check` 全新/重写 UI 脚本 0 diff、`selene --allow-warnings` 0 errors / 0 warnings、`framework-check` PASS、`git diff --check` 干净、临时 `rojo build` 766K 通过）。
 
 ### Conditional Runtime Checks
 
-- [ ] Studio MCP 查目标 Place 与 Edit 状态。Rojo 短脚本注释出现、撤回均确认。保存 Owner 测试基线。用项目 QA 的 freshRun、upgradeReady、rebirthReady、coinSpreadReady、multiCoin2、notificationPriority、longSession 分别验证对应风险。单独核实无藏品和已有藏品两种开局。
-- [ ] 小屏横屏、刘海横屏、4:3 平板、16:9 桌面逐项检查真实布局、TextBounds、可点击区域、通知和手柄焦点。设备列表实时读取，记录实际设备与安全区。模拟器截图不能证明触控，桥接回调不能证明输入命中。
-- [ ] 清理测试状态并复核，停止本轮 Play 与模拟，记录 Studio 资产差异。若触及持久化或重进，Owner 账号真实存储 Stop → Play，确认没有 DebugData 覆写。记录提交、客户数、同步、步骤、预期与实际结果。
+- [x] Studio MCP 查目标 Place（`Flip A Coin`, 132442104506631）与 Edit 状态，Rojo 注释探针出现与撤回均确认。通过 `SystemMgrRegression`、`freshRun`、`upgradeReady`、`rebirthReady`、`coinSpreadReady`、`multiCoin2`、`notificationPriority`、`longSession`、无藏品新号买 `ComboButton`、有藏品开局、`Unowned` 购后锁定、`CloseWindow` 非当前窗保护、`Rebirth` 现金补丁重算与服务端角色重生验证。
+- [x] 四档横屏设备（`Samsung Galaxy A06` 705×338、`iPhone 17 Pro` 749×381、`iPad Pro M5 (13in)` 1374×1030、`HD 1080` 1919×1080）完成边界、TextFits 与实拍截图检查；真实指针与键盘 `Space` 实测通过（真机触控与物理手柄硬件留待 Phase 3 试玩）。
+- [x] 测试状态已按 `freshRun` 复位、停止 Play 与设备模拟（`default`）、扫描 0 `TASK` 残留。详见证据记录于 [GOAL-001-01](GOAL-001-01.md) 至 [GOAL-001-05](GOAL-001-05.md)。
 
 ### Exceptional Owner-Run Checks
 
@@ -117,20 +124,32 @@ E 独占 `src/StarterGui/Main/` 到 `src/StarterGui/UIRuntime/` 的脚本迁移�
 
 ## Actual Changed Files
 
-- 尚未实施。草案创建归 TASK-002。后续分别登记 Git 路径和 Studio 实例。
+- Git 新增：`src/StarterGui/UIRuntime/{init.meta.json, uiController.lua, uiClient.client.lua}`、`assets/ui_v2/{MANIFEST.md, qa_frames_checkerboard.png, qa_icons_checkerboard.png, 30 张透明 PNG 终稿, sheets/5 张原图}`、`docs/tasks/GOAL-001-01.md`–`GOAL-001-05.md`
+- Git 删除：`src/StarterGui/Main/{init.meta.json, uiController.lua, uiClient.client.lua, ContextActionMgr.lua}`
+- Git 修改：`src/ReplicatedStorage/configs/Textures.lua`、`src/ReplicatedStorage/Systems/{GuiSystem/init.lua, CoinFlipSystem/init.lua, CoinFlipSystem/ui.lua, EcoSystem/init.lua, EcoSystem/ui.lua, RebirthSystem/init.lua, RebirthSystem/ui.lua, SettingSystem/ui.lua, AnnouncementSystem/ui.lua, CharacterSystem/ui.lua, PlayerSystem/ui.lua, TestSystem/ui.lua, StudioTestBridge.lua, EffectSystem/init.lua}`、`docs/{TASK_STATE.md, UI_ARCHITECTURE.md, PROJECT_LOGIC.md, tasks/GOAL-001.md}`
+- Studio 变更（均带 `Temporary Build By AI` 标记，保留原 `StarterGui.Main` 与所有 Owner 资产）：
+  - 灯光与氛围升级（变更前快照存 `lighting_snapshot_before.json`）：`Lighting` 调整为暖金酒馆午后光（`ClockTime=16.4`, `ExposureCompensation=0.04`, `Brightness=1.45`, 暖褐 `Ambient`/`OutdoorAmbient`, `ShadowSoftness=0.32`, 柔和 `Bloom`, 新增 `TavernColorCorrection`, 模态弹窗自动驱动 `Lighting.Blur` 0↔8，并柔化 52 处酒馆 `PointLight` 避免桌面过曝）
+  - 重建 `StarterGui.UIFullscreen`（轻柔暖褐半透明底罩，`ClipToDeviceSafeArea=false`）与 `StarterGui.UIRoot`（轻盈现代休闲暖金酒馆 UI v3：半透明胡桃木 HUD 胶囊、明金 `FLIP` 主按钮、奶油白 2×2 升级卡与 5 大圆角奶油白窗口、18 枚定制 3D 酒馆图标、滑动开关 Settings、窄屏全内区 `DetailOverlay` 与 `ResponsiveScale` 动态缩放）
+  - 校准 `StarterGui.Notifications`（`DisplayOrder=50`、清除旧 `UIPadding`、干净奶油白胶囊通知 + `ResponsiveScale`）与 `StarterGui.ToolTips`（`DisplayOrder=60`、胡桃木金边标签）
+  - 停用 `StarterGui.Main.Enabled = false` 与 `StarterGui.Main.uiClient.Enabled = false`（回滚开关）
 
 ## Decisions / Deviations
 
-- 既有 Main 依赖涉及多个系统。将可编辑视图分批制作，所有跨系统路径在 E 一次切换，避免半迁移启动。首次升级后的目标展示与服务端完整引导里程碑分离。
+- 既有 Main 依赖涉及多个系统。A–D 暂存制作并四档预览，E 原子切换，避免半迁移启动。首次升级后的目标展示与服务端完整 v4 引导里程碑分离。
+- 经 Owner 试玩反馈（“偏隆重/设计过度”+“1080p UI 偏小”）迭代至 **Airy Modern-Casual Cozy Tavern UI v3**：保留 18 枚自绘 3D 酒馆图标与暖金 3D 灯光（含轻柔模态景深 `Lighting.Blur=8`），去掉重型雕花木框/铆钉/突出大丝带/卷轴，改用轻盈通透的半透明胡桃木 HUD 胶囊 + 干净奶油白现代圆角弹窗；引入 `ResponsiveScale` 动态视口缩放（1080p 下 `1.38×`、iPad `1.07×`、窄屏手机 `0.56×` 适配且 0 重叠）；修复 `Notifications.Box` 历史 `UIPadding` 压扁通知条问题。所有原图与最终素材保留在 `assets/ui_v2/`。
+- 排版偏离记录（Rule 26）：UI v2 在保留 `TextScaled = true` 实现四档设备自适应缩放的同时，为按钮与标签添加了 `UITextSizeConstraint` 字号上限，避免窄屏/宽屏下短文案（如 `More`、`X`、`ON/OFF`）被拉伸得不成比例。
+- 外部深度审查处置：已采纳并修复全部 P1（客户端升级锁精准释放 + `CoinFlipSystem/init.lua` & `RebirthSystem/init.lua` 仅各增 6 行向后兼容的 `expectedLevel` 防重入校验，不改公式/价格/存档）、5 项客户端 P2（Auto 超时续调、Table Bonus 经 `ClientData` 实时同步 HUD、翻币动画不回写旧余额与旧座位、通知事件移至 `Util.Clone` 挂父后触发）、3 项 P3（`Buy→Equip` 0.35s 误触保护、Settings 切换 pending 锁、双横幅互斥）与 6 项冗余清理（Collection 按需重建/原位刷新、统一读取 `ClientData` 余额、清理过时 `Bg` 分支、清理 `uiController` 死变量与未用的 `UIRuntime/ContextActionMgr.lua`、合并重复引导刷新、修正 `purchasedItem` 字符串解析）。唯一未在本 Goal 修改的为 GOAL-001 之前已存在的服务端 `Onboarding.lua` 漏斗上报顺序问题（严格属 Out Of Scope，保留后续单独任务处理）。
 
 ## Handoff / Next
 
-- Owner 入口为 **实现 Goal1**。按上方 Phase 0 审批摘要执行。结束时移交实际视图和通知接口给 [Goal2](GOAL-002.md)，商品状态与模板给 [Goal3](GOAL-003.md)。
+- **当前阶段：Phase 5 提交收尾**。Owner 已批准结束试玩与外审并指令提交推送，下一步锚定提交哈希并将父子契约流转为 `accepted`。**暂不启动 Goal2**。
+- **Goal2 接口交接**：`StarterGui.UIRuntime.uiController`（`SetNotification` 单频道优先级 + `OnNotificationActiveChanged` / `HasActiveNotification`）、`UIRoot.Scene.CoinFlipHUD.BottomCenter.ResultBanner.ResultLabel`、`UIRoot.Overlay.{UnlockBanner, FirstMultiCoinBanner}`、顶部安全通知带 `Notifications.Box`（与 `GoalBar` 自动互斥）。
+- **Goal3 接口交接**：`Windows.Collection` 统一窗口（稳定商品键 `{category}:{itemId}`、`All / Owned / Unowned` 筛选、`CompareBox`、`LoadoutBox`、窄屏 `DetailOverlay`）、`EcoUi.OpenGuideShopItem / OpenGuideInventoryItem`、`CoinFlipHUD.GoalBar`。
 
 ## Review / Acceptance
 
-- AcceptedBy: 待审
-- AcceptedCommit: 未提交
-- AcceptanceDisposition: 全部 AC 为 Not Verified
-- Owner-Deferred Items: None
-- Evidence: 尚无实施证据
+- AcceptedBy: Owner（2026-12-15 试玩认可并指令提交）+ `independent_ai` 高风险独立审查收敛（`F-1`–`F-13`、`D-1`–`D-2` 全 `Closed`，含 2 轮外部深审定点修复复核）
+- AcceptedCommit: pending
+- AcceptanceDisposition: AC-1–AC-7 Pass（物理触控屏与物理手柄硬件实操经 Owner 同意记为 `Owner-Deferred`）
+- Owner-Deferred Items: 物理真机触控手感与物理游戏手柄硬件输入实测（跳过覆盖：仅 macOS 桌面环境无实体硬件接入；已有证据：四档横屏设备几何零重叠、真实鼠标/键盘 `Space` Play 实测、手柄焦点/按键绑定源码与独立审查闭环；残余风险：实体手柄键位手感或真机边缘手势需后续真机体验微调）。历史服务端 `Onboarding.lua` 首次行为漏斗上报顺序问题单列后续任务，不在本 Goal 范围内。
+- Evidence: 见 [GOAL-001-01](GOAL-001-01.md) 至 [GOAL-001-05](GOAL-001-05.md)、1080p Studio Play 实拍、四档设备几何核验与 `independent_ai` 收敛结论。
