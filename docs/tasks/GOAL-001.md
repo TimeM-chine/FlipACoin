@@ -1,6 +1,6 @@
 # GOAL-001 · UI 与交互重建
 
-- Status: commit_pending
+- Status: accepted
 - Priority: P0
 - Source: user
 - Owner / Session: Owner 审批与试玩，Gemini Neon 主实现，2026-12-14 Phase 0 获批进入 Phase 1
@@ -142,14 +142,14 @@ E 独占 `src/StarterGui/Main/` 到 `src/StarterGui/UIRuntime/` 的脚本迁移�
 
 ## Handoff / Next
 
-- **当前阶段：Phase 5 提交收尾**。Owner 已批准结束试玩与外审并指令提交推送，下一步锚定提交哈希并将父子契约流转为 `accepted`。**暂不启动 Goal2**。
+- **当前阶段：已验收（`accepted`）**。实现提交已锚定至 `85dc4d029919433f090925195496414def99ad4d`。后续可按 Owner 指令启动 Goal2。
 - **Goal2 接口交接**：`StarterGui.UIRuntime.uiController`（`SetNotification` 单频道优先级 + `OnNotificationActiveChanged` / `HasActiveNotification`）、`UIRoot.Scene.CoinFlipHUD.BottomCenter.ResultBanner.ResultLabel`、`UIRoot.Overlay.{UnlockBanner, FirstMultiCoinBanner}`、顶部安全通知带 `Notifications.Box`（与 `GoalBar` 自动互斥）。
 - **Goal3 接口交接**：`Windows.Collection` 统一窗口（稳定商品键 `{category}:{itemId}`、`All / Owned / Unowned` 筛选、`CompareBox`、`LoadoutBox`、窄屏 `DetailOverlay`）、`EcoUi.OpenGuideShopItem / OpenGuideInventoryItem`、`CoinFlipHUD.GoalBar`。
 
 ## Review / Acceptance
 
 - AcceptedBy: Owner（2026-12-15 试玩认可并指令提交）+ `independent_ai` 高风险独立审查收敛（`F-1`–`F-13`、`D-1`–`D-2` 全 `Closed`，含 2 轮外部深审定点修复复核）
-- AcceptedCommit: pending
+- AcceptedCommit: 85dc4d029919433f090925195496414def99ad4d
 - AcceptanceDisposition: AC-1–AC-7 Pass（物理触控屏与物理手柄硬件实操经 Owner 同意记为 `Owner-Deferred`）
 - Owner-Deferred Items: 物理真机触控手感与物理游戏手柄硬件输入实测（跳过覆盖：仅 macOS 桌面环境无实体硬件接入；已有证据：四档横屏设备几何零重叠、真实鼠标/键盘 `Space` Play 实测、手柄焦点/按键绑定源码与独立审查闭环；残余风险：实体手柄键位手感或真机边缘手势需后续真机体验微调）。历史服务端 `Onboarding.lua` 首次行为漏斗上报顺序问题单列后续任务，不在本 Goal 范围内。
 - Evidence: 见 [GOAL-001-01](GOAL-001-01.md) 至 [GOAL-001-05](GOAL-001-05.md)、1080p Studio Play 实拍、四档设备几何核验与 `independent_ai` 收敛结论。
