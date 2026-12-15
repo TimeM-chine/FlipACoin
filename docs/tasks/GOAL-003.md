@@ -1,6 +1,6 @@
 # GOAL-003 · 收藏与成长
 
-- Status: commit_pending
+- Status: accepted
 - Priority: P1
 - Source: user
 - Owner / Session: Owner 决定经济与试玩（2026-12-15 Phase 0 原话批准「按推荐方案批准并开始」），Gemini Neon 实现
@@ -135,17 +135,17 @@
 
 ## Handoff / Next
 
-- **当前位于 Phase 5（`commit_pending`，待 Owner 提交并锚定 commit hash）**：所有 AC（`AC-1`–`AC-5`）、Owner Phase 3 试玩反馈与 Phase 4 全切片独立 AI 终审均已通过并收敛；待提交后记录 `AcceptedCommit` 并将 `GOAL-003` 及子契约 `01`–`03` 转为 `accepted`。
+- **当前阶段：已验收（`accepted`）**。实现提交已锚定至 `2f7d43b15893006fd82e327e7e2ce2a5a84c80c5`（`2f7d43b`），子契约 [01](GOAL-003-01.md)–[03](GOAL-003-03.md) 同步 `accepted`。
 - **The Luck Update 三期版本交接摘要（[THE_LUCK_UPDATE](../THE_LUCK_UPDATE.md)）**：
   - [GOAL-001 · UI 与交互重建](GOAL-001.md)：已验收（`85dc4d0`），完成暖金酒馆 UI v3、3D 灯光、30 枚自绘贴图与 `expectedLevel` 防重入（物理触控/手柄硬件实操记为 `Owner-Deferred`）。
   - [GOAL-002 · 翻币与全桌反馈](GOAL-002.md)：已验收（`b08cd5a`），完成 1–5 枚交错扇形落点、Lucky Reroll / Edge Stand、分档 VFX/SFX 与 Perfect Five / Table Bonus 连发叠字（双人实测未执行，已单端与服务端分支核验）。
-  - **GOAL-003 · 收藏与成长（本契约，`commit_pending`）**：完成 `coin_ember` / `coin_twin_crest` 3D 资产与 9 枚 `assets/ui_v3/` 图标接入 `Textures.lua`、4 项持久字段与幂等成就/称号/纪录引擎、Collection 追踪与 GoalBar 切换、可选 `Windows.Profile` 及 0 污染 Auto 摘要（含在途/速停速启隔离与跨日 0 进度展示）。
+  - **GOAL-003 · 收藏与成长（本契约，`accepted`，`2f7d43b`）**：完成 `coin_ember` / `coin_twin_crest` 3D 资产与 9 枚 `assets/ui_v3/` 图标接入 `Textures.lua`、4 项持久字段与幂等成就/称号/纪录引擎、Collection 追踪与 GoalBar 切换、可选 `Windows.Profile` 及 0 污染 Auto 摘要（含在途/速停速启隔离与跨日 0 进度展示）。
   - **未验证/遗留提醒**：Studio 新建实例/UI 均保留 `Temporary Build By AI` 标记待美术替换；本机未装 Lune 二进制（已由 Studio Edit 同源 39 项确定性断言矩阵覆盖）；真实多人跨端同桌观感待双客户端联机体验；发布前由 Owner 统一评估 `GameConfig.IsPublished` 与线上参数。
 
 ## Review / Acceptance
 
 - AcceptedBy: Owner（2026-12-16 Phase 3 试玩确认「我体验下来感觉没什么问题，可以Commit然后push了吗」）+ `independent_ai` Phase 4 全切片独立审查收敛（`546b2d1f-248b-4366-a1ad-3e6d45bf1278`，Round 2 `PASS`：`B-1`–`B-6`、`R-P2-InFlight`、`R-P2-RapidRestart`、`R-P3-DailyRollover`、`R-P3-RapidRestartHUD`、`R-Clean-UnreadSync`、`R-Clean-TableSeat`、`R-Clean-TrackedDup`、`R-Clean-FakePool`、`R-Clean-ProfileRunningNow`、`F-1` 全项 `Closed`）
-- AcceptedCommit: commit_pending（待 Owner 提交后补录）
-- AcceptanceDisposition: `AC-1`–`AC-5` 全项 **Pass**（待提交锚定后转 `accepted`）
+- AcceptedCommit: 2f7d43b15893006fd82e327e7e2ce2a5a84c80c5
+- AcceptanceDisposition: `AC-1`–`AC-5` 全项 **Pass**（已验收）
 - Owner-Deferred Items: None
 - Evidence: 见 [GOAL-003-01](GOAL-003-01.md)–[GOAL-003-03](GOAL-003-03.md)、[MANIFEST.md](../../assets/ui_v3/MANIFEST.md)、全差异静态检查（Selene 0 errors / 0 warnings，`framework-check` PASS，`git diff --check` clean）、39/39 同源确定性断言矩阵、Owner 真实 DataStore Stop → Play 往返与快照恢复、`SystemMgrRegression` 13/13 PASS、4 档视口截屏复查、Play 实测（含 Auto 0 污染/在途/速停速启双时序、跨日归零、称号显隐）及 Phase 4 独立终审收敛记录。
