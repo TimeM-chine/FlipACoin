@@ -22,8 +22,8 @@ local MoreButton = TopNav:WaitForChild("MoreButton")
 local DrawerHost = TopNav:WaitForChild("DrawerHost")
 local MoreDrawer = DrawerHost:WaitForChild("MoreDrawer")
 
-local NARROW_NAV_WIDTH = 900
-local COLLAPSIBLE_NAV_BUTTONS = { "BoostsButton", "SettingsButton", "StudioQAButton" }
+local NARROW_NAV_WIDTH = 1120
+local COLLAPSIBLE_NAV_BUTTONS = { "ProfileButton", "BoostsButton", "SettingsButton", "StudioQAButton" }
 local IsStudio = RunService:IsStudio()
 local isNarrowNavMode = false
 
@@ -125,14 +125,14 @@ local function applyTopNavResponsiveLayout()
 	local rebirthBtn = TopNav:FindFirstChild("RebirthButton")
 	if narrow then
 		MoreButton.Visible = true
-		TopNav.Size = UDim2.new(0, 320, 0, 44)
+		TopNav.Size = UDim2.new(0, 336, 0, 44)
 		if collectionBtn and collectionBtn:IsA("GuiObject") then
-			collectionBtn.Size = UDim2.new(0, 114, 0, 42)
+			collectionBtn.Size = UDim2.new(0, 124, 0, 42)
 		end
 		if rebirthBtn and rebirthBtn:IsA("GuiObject") then
-			rebirthBtn.Size = UDim2.new(0, 98, 0, 42)
+			rebirthBtn.Size = UDim2.new(0, 106, 0, 42)
 		end
-		MoreButton.Size = UDim2.new(0, 88, 0, 42)
+		MoreButton.Size = UDim2.new(0, 90, 0, 42)
 		local visibleDrawerCount = 0
 		for _, btnName in ipairs(COLLAPSIBLE_NAV_BUTTONS) do
 			local btn = TopNav:FindFirstChild(btnName) or MoreDrawer:FindFirstChild(btnName)
@@ -151,13 +151,14 @@ local function applyTopNavResponsiveLayout()
 		MoreButton.Visible = false
 		MoreDrawer.Visible = false
 		local widths = {
-			CollectionButton = 114,
-			RebirthButton = 98,
-			BoostsButton = 94,
-			SettingsButton = 102,
+			CollectionButton = 118,
+			RebirthButton = 102,
+			ProfileButton = 90,
+			BoostsButton = 92,
+			SettingsButton = 98,
 			StudioQAButton = 68,
 		}
-		TopNav.Size = UDim2.new(0, if IsStudio then 516 else 440, 0, 44)
+		TopNav.Size = UDim2.new(0, if IsStudio then 598 else 522, 0, 44)
 		if collectionBtn and collectionBtn:IsA("GuiObject") then
 			collectionBtn.Size = UDim2.new(0, widths.CollectionButton, 0, 42)
 		end

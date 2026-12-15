@@ -15,6 +15,7 @@ local RunService = game:GetService("RunService")
 local EcoPresets = require(script.Presets)
 local GameConfig = require(Replicated.configs.GameConfig)
 local Keys = require(Replicated.configs.Keys)
+local RateLimit = require(Replicated.modules.RateLimit)
 local Textures = require(Replicated.configs.Textures)
 local Types = require(Replicated.configs.Types)
 local Util = require(Replicated.modules.Util)
@@ -35,9 +36,12 @@ local productFunctions = {}
 local gamePassFunctions = {}
 local processingReceipts = {}
 local loggedDeliveryReceipts = {}
+local trackedGoalRateLimits: { [number]: number } = {}
+local TRACKED_GOAL_COOLDOWN_SECONDS = 0.2
 
 ---- client variables ----
 local LocalPlayer, ClientData
+local latestLoadoutStateVersion = 0
 local EcoUi: any = { pendingCalls = {} }
 setmetatable(EcoUi, Types.mt)
 
@@ -58,6 +62,7 @@ local EcoSystem = {
 			"ReportGrowthPanelOpened",
 			"RequestShopPurchase",
 			"RequestEquipItem",
+			"RequestSetTrackedGoal",
 			"RedeemCode",
 			"BuyPotionByWins",
 		},
@@ -365,6 +370,37 @@ local function normalizeLoadoutData(playerIns)
 	}
 end
 
+local function normalizeTrackedGoal(playerIns, loadoutData): string
+	local trackedGoal = playerIns:GetOneData(dataKey.trackedGoal)
+	if typeof(trackedGoal) ~= "string" or trackedGoal == "" then
+		if trackedGoal ~= "" then
+			playerIns:SetOneData(dataKey.trackedGoal, "")
+		end
+		return ""
+	end
+
+	local category, item = EcoPresets.ParseTrackedGoal(trackedGoal)
+	if not category or not item then
+		playerIns:SetOneData(dataKey.trackedGoal, "")
+		return ""
+	end
+
+	local ownedMap = if category == "coin"
+		then loadoutData.ownedCoins
+		elseif category == "desk" then loadoutData.ownedDeskSetups
+		else loadoutData.ownedChairs
+	if typeof(ownedMap) == "table" and ownedMap[item.id] == true then
+		playerIns:SetOneData(dataKey.trackedGoal, "")
+		return ""
+	end
+
+	local canonical = EcoPresets.FormatTrackedGoal(category, item.id)
+	if canonical ~= trackedGoal then
+		playerIns:SetOneData(dataKey.trackedGoal, canonical)
+	end
+	return canonical
+end
+
 local function refreshCashDisplays(player)
 	SystemMgr.systems.PlayerSystem:UpdateLeaderStats(player)
 	SystemMgr.systems.PlayerSystem:UpdatePlayerHeadGui(player)
@@ -390,7 +426,7 @@ local function applyLoadoutUnlocks(playerIns, unlocks)
 	end
 
 	local unlocked = false
-	normalizeLoadoutData(playerIns)
+	local loadoutData = normalizeLoadoutData(playerIns)
 	for category, itemIds in pairs(unlocks) do
 		local resolvedCategory = EcoPresets.ResolveShopCategory(category)
 		local ownedKey = getOwnedKey(resolvedCategory)
@@ -407,6 +443,10 @@ local function applyLoadoutUnlocks(playerIns, unlocks)
 			end
 		end
 		playerIns:SetOneData(ownedKey, ownedItems)
+	end
+
+	if unlocked then
+		normalizeTrackedGoal(playerIns, loadoutData)
 	end
 
 	return unlocked
@@ -524,11 +564,8 @@ function EcoSystem:PlayerAdded(sender, player, args)
 			return
 		end
 
-		self.Client:SyncLoadoutState(player, {
-			cash = playerIns:GetOneData(dataKey.wins),
-			gamePasses = playerIns:GetOneData(dataKey.gamePasses),
-			loadoutState = self:GetLoadoutState(SENDER, player),
-		})
+		-- Route initial loadout sync through CoinFlipSystem so every SyncLoadoutState carries a monotonic stateVersion.
+		SystemMgr.systems.CoinFlipSystem:SyncPlayerState(SENDER, player)
 	else
 		local uiLoaded = false
 		local uiLoading = false
@@ -567,6 +604,16 @@ function EcoSystem:PlayerAdded(sender, player, args)
 			initUi()
 		end
 	end
+end
+
+function EcoSystem:PlayerRemoving(sender, player)
+	if not IsServer then
+		return
+	end
+	if sender ~= SENDER then
+		return
+	end
+	trackedGoalRateLimits[player.UserId] = nil
 end
 
 function EcoSystem:AddResource(sender, player, args: { resourceType: string, count: number, reason: string? })
@@ -627,6 +674,7 @@ function EcoSystem:GetLoadoutState(sender, player)
 		end
 
 		local loadoutData = normalizeLoadoutData(playerIns)
+		local trackedGoal = normalizeTrackedGoal(playerIns, loadoutData)
 		local gamePasses = playerIns:GetOneData(dataKey.gamePasses)
 		return {
 			equippedCoin = loadoutData.equippedCoin,
@@ -635,6 +683,12 @@ function EcoSystem:GetLoadoutState(sender, player)
 			ownedCoins = table.clone(loadoutData.ownedCoins),
 			ownedDeskSetups = table.clone(loadoutData.ownedDeskSetups),
 			ownedChairs = table.clone(loadoutData.ownedChairs),
+			trackedGoal = trackedGoal,
+			collectionCounts = EcoPresets.GetCollectionCounts(
+				loadoutData.ownedCoins,
+				loadoutData.ownedDeskSetups,
+				loadoutData.ownedChairs
+			),
 			shopItems = EcoPresets.GrowthShopItems,
 			derivedStats = EcoPresets.BuildLoadoutBonuses(
 				loadoutData.equippedCoin,
@@ -717,6 +771,10 @@ function EcoSystem:RequestShopPurchase(sender, player, args)
 		if not category or not item then
 			return
 		end
+		if not EcoPresets.IsShopPurchasableItem(item) then
+			SystemMgr.systems.CoinFlipSystem:SyncPlayerState(SENDER, player)
+			return
+		end
 
 		local ownedKey = getOwnedKey(category)
 		local playerIns = PlayerServerClass.GetIns(player)
@@ -724,7 +782,7 @@ function EcoSystem:RequestShopPurchase(sender, player, args)
 			return
 		end
 
-		normalizeLoadoutData(playerIns)
+		local loadoutData = normalizeLoadoutData(playerIns)
 		local ownedItems = playerIns:GetOneData(ownedKey)
 		if ownedItems[item.id] then
 			refreshCashDisplays(player)
@@ -750,6 +808,7 @@ function EcoSystem:RequestShopPurchase(sender, player, args)
 		})
 		ownedItems[item.id] = true
 		playerIns:SetOneData(ownedKey, ownedItems)
+		normalizeTrackedGoal(playerIns, loadoutData)
 
 		SystemMgr.systems.AnalyticsSystem:LogShopItemPurchased(SENDER, player, {
 			category = category,
@@ -763,6 +822,9 @@ function EcoSystem:RequestShopPurchase(sender, player, args)
 				itemId = item.id,
 			})
 		end
+		SystemMgr.systems.PlayerSystem:EvaluateAchievements(SENDER, player, {
+			source = "purchase",
+		})
 		SystemMgr.systems.CoinFlipSystem:SyncPlayerState(SENDER, player, {
 			purchasedItem = item.id,
 			purchasedCategory = category,
@@ -795,7 +857,7 @@ function EcoSystem:RequestEquipItem(sender, player, args)
 
 		normalizeLoadoutData(playerIns)
 		local ownedItems = playerIns:GetOneData(ownedKey)
-		if not ownedItems[item.id] then
+		if ownedItems[item.id] ~= true then
 			return
 		end
 
@@ -823,13 +885,79 @@ function EcoSystem:RequestEquipItem(sender, player, args)
 	end
 end
 
+function EcoSystem:RequestSetTrackedGoal(sender, player, args)
+	if IsServer then
+		local requestingPlayer = Util.ResolveRequestingPlayer(sender, player)
+		if not requestingPlayer or not Util.IsPlayerActive(requestingPlayer) then
+			return
+		end
+		player = requestingPlayer
+		if not RateLimit.TryConsume(trackedGoalRateLimits, player.UserId, TRACKED_GOAL_COOLDOWN_SECONDS) then
+			return
+		end
+
+		local playerIns = PlayerServerClass.GetIns(player)
+		if not playerIns or not playerIns:GetAllData() then
+			return
+		end
+
+		local loadoutData = normalizeLoadoutData(playerIns)
+		local currentTracked = normalizeTrackedGoal(playerIns, loadoutData)
+		if typeof(args) ~= "table" or args.clear == true or args.itemId == nil or args.itemId == "" then
+			if currentTracked == "" then
+				return
+			end
+			playerIns:SetOneData(dataKey.trackedGoal, "")
+			SystemMgr.systems.CoinFlipSystem:SyncPlayerState(SENDER, player)
+			return
+		end
+
+		local category = EcoPresets.ResolveShopCategory(args.category)
+		local item = EcoPresets.GetShopItem(category, args.itemId)
+		if not category or not item then
+			return
+		end
+
+		local ownedKey = getOwnedKey(category)
+		local ownedItems = playerIns:GetOneData(ownedKey)
+		if typeof(ownedItems) == "table" and ownedItems[item.id] == true then
+			if currentTracked ~= "" then
+				normalizeTrackedGoal(playerIns, loadoutData)
+				SystemMgr.systems.CoinFlipSystem:SyncPlayerState(SENDER, player)
+			end
+			return
+		end
+
+		local nextTracked = EcoPresets.FormatTrackedGoal(category, item.id)
+		if nextTracked == currentTracked then
+			return
+		end
+		playerIns:SetOneData(dataKey.trackedGoal, nextTracked)
+		SystemMgr.systems.CoinFlipSystem:SyncPlayerState(SENDER, player)
+	else
+		--
+	end
+end
+
 function EcoSystem:SyncLoadoutState(sender, player, args)
 	if IsServer then
 		return
 	end
+	if typeof(args) ~= "table" then
+		return
+	end
+
+	local stateVersion = args.stateVersion
+	if typeof(stateVersion) == "number" then
+		local latestRunVersion = getSystemMgr().systems.CoinFlipSystem:GetLatestClientStateVersion()
+		if stateVersion <= latestLoadoutStateVersion or stateVersion < latestRunVersion then
+			return
+		end
+		latestLoadoutStateVersion = stateVersion
+	end
 
 	local patch = {}
-	local loadoutState = args and args.loadoutState
+	local loadoutState = args.loadoutState
 	if loadoutState then
 		patch.loadoutState = loadoutState
 		patch[dataKey.equippedCoin] = loadoutState.equippedCoin
@@ -838,6 +966,9 @@ function EcoSystem:SyncLoadoutState(sender, player, args)
 		patch[dataKey.ownedDeskSetups] = loadoutState.ownedDeskSetups
 		patch[dataKey.equippedChair] = loadoutState.equippedChair
 		patch[dataKey.ownedChairs] = loadoutState.ownedChairs
+		if typeof(loadoutState.trackedGoal) == "string" then
+			patch[dataKey.trackedGoal] = loadoutState.trackedGoal
+		end
 	end
 	if args and args.gamePasses then
 		patch[dataKey.gamePasses] = args.gamePasses
@@ -929,6 +1060,9 @@ function EcoSystem:GrantFlipACoinProduct(sender, player, args)
 		if unlocked then
 			refreshDecoration(player, "desk")
 			refreshDecoration(player, "chair")
+			SystemMgr.systems.PlayerSystem:EvaluateAchievements(SENDER, player, {
+				source = "entitlement",
+			})
 			SystemMgr.systems.AnalyticsSystem:LogShopItemPurchased(SENDER, player, {
 				category = "boost",
 				itemId = productKey,
@@ -1082,7 +1216,12 @@ function EcoSystem:BuyGamePass(sender, player, args)
 		local effect = EcoPresets.GamePassEffects[gamePassName]
 		local playerIns = PlayerServerClass.GetIns(player)
 		if playerIns and effect and effect.unlocks then
-			applyLoadoutUnlocks(playerIns, effect.unlocks)
+			if applyLoadoutUnlocks(playerIns, effect.unlocks) then
+				SystemMgr.systems.PlayerSystem:EvaluateAchievements(SENDER, player, {
+					source = "entitlement",
+					silent = args.source == "ownershipSync",
+				})
+			end
 		end
 
 		args.gamePasses = getPlayerGamePasses(player) or args.gamePasses

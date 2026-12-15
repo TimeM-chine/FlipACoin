@@ -13,7 +13,9 @@ local SystemMgr = require(Replicated.Systems.SystemMgr)
 local ClientData = require(Replicated.Systems.ClientData)
 local Presets = require(script.Parent.Presets)
 local EcoPresets = require(Replicated.Systems.EcoSystem.Presets)
+local PlayerPresets = require(Replicated.Systems.PlayerSystem.Presets)
 local RebirthPresets = require(Replicated.Systems.RebirthSystem.Presets)
+local ScheduleModule = require(Replicated.modules.ScheduleModule)
 local Util = require(Replicated.modules.Util)
 local dataKey = Keys.DataKey
 
@@ -46,8 +48,12 @@ local GoalBar = Hud:WaitForChild("GoalBar")
 local GoalText = GoalBar:WaitForChild("GoalText")
 local GoalProgressFill = GoalBar:WaitForChild("ProgressTrack"):WaitForChild("ProgressFill")
 local GoalActionChip = GoalBar:WaitForChild("ActionChip")
+local GoalModeChip = GoalBar:WaitForChild("ModeChip")
+local ProfileWindow = UIRoot:WaitForChild("Windows"):WaitForChild("Profile")
 
 local BottomCenter = Hud:WaitForChild("BottomCenter")
+local AutoSummaryPill = BottomCenter:WaitForChild("AutoSummaryPill")
+local AutoSummaryLabel = AutoSummaryPill:WaitForChild("SummaryLabel")
 local ResultBanner = BottomCenter:WaitForChild("ResultBanner")
 local ResultBannerStroke = ResultBanner:FindFirstChildOfClass("UIStroke")
 local ResultLabel = ResultBanner:WaitForChild("ResultLabel")
@@ -126,6 +132,20 @@ local defaultResultTextTransparency = ResultLabel.TextTransparency
 local defaultResultStrokeTransparency = ResultLabel.TextStrokeTransparency
 local autoFlipEnabled = false
 local autoFlipToken = 0
+local autoSessionId = 0
+local autoSummary = {
+	active = false,
+	sessionId = 0,
+	flips = 0,
+	cash = 0,
+	startedAt = 0,
+	endedAt = 0,
+	hasSentRequest = false,
+}
+local previousAutoSummary = nil
+local autoSummaryScheduleId = nil
+local autoSummaryHideToken = 0
+local goalBarMode = "goal"
 local unlockBannerToken = 0
 local firstMultiCoinBannerToken = 0
 local firstMultiCoinFlipShown = false
@@ -377,6 +397,67 @@ local function updateGoalBarVisibility()
 	GoalBar.Visible = showHud and not blockedByNotification and GoalText.Text ~= ""
 end
 
+local function formatShortDuration(seconds: number): string
+	local clamped = math.max(math.floor(seconds or 0), 0)
+	local mins = math.floor(clamped / 60)
+	local secs = clamped % 60
+	return `{mins}:{if secs < 10 then "0" else ""}{secs}`
+end
+
+local function getDisplayAutoSummary()
+	if not autoSummary.active and autoSummary.flips <= 0 and previousAutoSummary and previousAutoSummary.flips > 0 then
+		return previousAutoSummary
+	end
+	return autoSummary
+end
+
+local function getPublishedAutoSummary()
+	local source = getDisplayAutoSummary()
+	return {
+		active = source.active,
+		sessionId = source.sessionId,
+		flips = source.flips,
+		cash = source.cash,
+		startedAt = source.startedAt,
+		endedAt = source.endedAt,
+	}
+end
+
+local function publishAutoSummary()
+	ClientData:ApplyPatch({
+		autoSummary = getPublishedAutoSummary(),
+	})
+end
+
+local function refreshAutoSummaryPill()
+	local showHud = currentSeatId ~= nil and not uiController.HasOpenWindow()
+	if not showHud then
+		AutoSummaryPill.Visible = false
+		return
+	end
+	if autoSummary.active then
+		local elapsed = math.max(0, os.clock() - autoSummary.startedAt)
+		AutoSummaryLabel.Text =
+			`Auto · {autoSummary.flips} flips · {formatShortDuration(elapsed)} · +$ {Util.FormatNumber(
+				autoSummary.cash,
+				true
+			)}`
+		AutoSummaryPill.Visible = true
+		return
+	end
+	local stoppedSummary = getDisplayAutoSummary()
+	if stoppedSummary.flips > 0 and AutoSummaryPill.Visible then
+		local elapsed = math.max(0, (stoppedSummary.endedAt or os.clock()) - stoppedSummary.startedAt)
+		AutoSummaryLabel.Text =
+			`Last Auto · {stoppedSummary.flips} flips · {formatShortDuration(elapsed)} · +$ {Util.FormatNumber(
+				stoppedSummary.cash,
+				true
+			)}`
+	else
+		AutoSummaryPill.Visible = false
+	end
+end
+
 local function applyGameplayVisibility(isSeated: boolean)
 	local showHud = isSeated == true and not uiController.HasOpenWindow()
 	local canRequestFlip = showHud and not currentFlipInProgress and not awaitingFlipResponse
@@ -386,6 +467,7 @@ local function applyGameplayVisibility(isSeated: boolean)
 	AutoButton.Active = showHud
 	refreshFlipInputHint(canRequestFlip)
 	updateGoalBarVisibility()
+	refreshAutoSummaryPill()
 
 	if not showHud then
 		UnlockBanner.Visible = false
@@ -409,6 +491,30 @@ local function updateAutoButtonVisual()
 	end
 end
 
+local function stopAutoSummarySchedule()
+	if autoSummaryScheduleId ~= nil then
+		ScheduleModule.CancelSchedule(autoSummaryScheduleId)
+		autoSummaryScheduleId = nil
+	end
+end
+
+local function showStoppedAutoSummaryPill()
+	local stoppedSummary = getDisplayAutoSummary()
+	if stoppedSummary.flips > 0 and currentSeatId ~= nil and not uiController.HasOpenWindow() then
+		AutoSummaryPill.Visible = true
+		refreshAutoSummaryPill()
+		autoSummaryHideToken += 1
+		local hideToken = autoSummaryHideToken
+		task.delay(6, function()
+			if hideToken == autoSummaryHideToken and not autoSummary.active then
+				AutoSummaryPill.Visible = false
+			end
+		end)
+	else
+		AutoSummaryPill.Visible = false
+	end
+end
+
 local function setAutoFlipEnabled(isEnabled: boolean)
 	local shouldEnable = isEnabled == true and currentSeatId ~= nil and not uiController.HasOpenWindow()
 	if autoFlipEnabled == shouldEnable then
@@ -418,6 +524,45 @@ local function setAutoFlipEnabled(isEnabled: boolean)
 	autoFlipEnabled = shouldEnable
 	autoFlipToken += 1
 	updateAutoButtonVisual()
+
+	if shouldEnable then
+		if autoSummary.sessionId > 0 and (autoSummary.flips > 0 or autoSummary.hasSentRequest) then
+			previousAutoSummary = autoSummary
+		end
+		autoSummaryHideToken += 1
+		autoSessionId += 1
+		autoSummary = {
+			active = true,
+			sessionId = autoSessionId,
+			flips = 0,
+			cash = 0,
+			startedAt = os.clock(),
+			endedAt = 0,
+			hasSentRequest = false,
+		}
+		publishAutoSummary()
+		refreshAutoSummaryPill()
+		stopAutoSummarySchedule()
+		autoSummaryScheduleId = ScheduleModule.AddSchedule(1, function()
+			if not autoSummary.active then
+				stopAutoSummarySchedule()
+				return
+			end
+			publishAutoSummary()
+			refreshAutoSummaryPill()
+		end)
+	else
+		stopAutoSummarySchedule()
+		if autoSummary.active then
+			autoSummary.active = false
+			autoSummary.endedAt = os.clock()
+			if autoSummary.flips > 0 then
+				previousAutoSummary = nil
+			end
+			publishAutoSummary()
+			showStoppedAutoSummaryPill()
+		end
+	end
 end
 
 local function updateResultText(text: string, tone: string)
@@ -683,9 +828,17 @@ local function requestFlip(inputSource, inputObject): boolean
 	local requestToken = activeFlipRequestToken
 	localFlipCooldownEndsAt = now + math.max(0.15, currentFlipInterval + 0.05)
 	applyGameplayVisibility(true)
+	local isAutoRequest = autoFlipEnabled
+		and (inputSource == "autoFlip" or inputSource == "hudAuto" or inputSource == "inputActionAuto")
+	local requestAutoSessionId = if isAutoRequest and autoSummary.active then autoSummary.sessionId else nil
+	if requestAutoSessionId ~= nil then
+		autoSummary.hasSentRequest = true
+	end
 	CoinFlipSystem.Server:RequestFlip({
 		inputSource = inputSource or "hud",
 		inputType = getInputTypeName(inputObject),
+		isAutoFlip = isAutoRequest,
+		autoSessionId = requestAutoSessionId,
 	})
 	updateResultText("Flipping...", "Neutral")
 	playSfx("flipPress", { isAutoFlip = autoFlipEnabled })
@@ -727,6 +880,19 @@ local function setGuideHighlight(button)
 	currentGuideButton = button
 end
 
+local function setGoalTextLayout(hasActionChip: boolean, hasModeChip: boolean)
+	local rightReserve = 48
+	if hasActionChip and hasModeChip then
+		rightReserve = 176
+	elseif hasModeChip then
+		rightReserve = 108
+	elseif hasActionChip then
+		rightReserve = 118
+	end
+	GoalText.Size = UDim2.new(1, -rightReserve, 0.56, 0)
+	GoalText.TextXAlignment = Enum.TextXAlignment.Left
+end
+
 -- Update single-line GoalBar (strictly non-blocking, reflects real authoritative state, yields to Notifications)
 local function refreshGoalBar()
 	local cash = getDisplayCash()
@@ -737,8 +903,8 @@ local function refreshGoalBar()
 
 	currentGoalAction = nil
 	GoalActionChip.Visible = false
-	GoalText.Size = UDim2.new(1, -48, 0.56, 0)
-	GoalText.TextXAlignment = Enum.TextXAlignment.Left
+	GoalModeChip.Visible = false
+	setGoalTextLayout(false, false)
 
 	if stepKey == "firstFlip" then
 		GoalText.Text = "Goal: Flip your first coin"
@@ -764,7 +930,100 @@ local function refreshGoalBar()
 		return
 	end
 
-	-- Post-basic-tutorial: show ignorable Rebirth / Coin Spread / Collection goals
+	-- Post-basic-tutorial: allow lightweight toggle between Progression/Tracked Goal and Daily Goals
+	GoalModeChip.Visible = true
+	GoalModeChip.Text = if goalBarMode == "daily" then "Goal" else "Daily"
+
+	if goalBarMode == "daily" then
+		local dailyClaim = ClientData:GetOneData(dataKey.dailyClaim)
+		local progressMap, claimedMap = Presets.GetDisplayDailyGoals(dailyClaim, Workspace:GetServerTimeNow())
+		local dailyDefs = GameConfig.FlipACoin.DailyGoals or {}
+		local activeGoal = nil
+		local completedCount = 0
+		for _, goalCfg in ipairs(dailyDefs) do
+			if claimedMap[goalCfg.id] == true then
+				completedCount += 1
+			elseif not activeGoal then
+				activeGoal = goalCfg
+			end
+		end
+
+		GoalActionChip.Text = "View"
+		GoalActionChip.Visible = true
+		currentGoalAction = "profileDaily"
+		setGoalTextLayout(true, true)
+		if activeGoal then
+			local cur = math.clamp(math.floor(progressMap[activeGoal.id] or 0), 0, activeGoal.target)
+			local ratio = math.clamp(cur / math.max(activeGoal.target, 1), 0, 1)
+			GoalText.Text = `Daily: {activeGoal.displayName} ({cur}/{activeGoal.target})`
+			GoalProgressFill.Size = UDim2.fromScale(math.max(ratio, 0.04), 1)
+			GoalProgressFill.BackgroundColor3 = COLOR_GOLD
+		else
+			GoalText.Text = `Daily Goals: {completedCount}/{#dailyDefs} Claimed ✓`
+			GoalProgressFill.Size = UDim2.fromScale(1, 1)
+			GoalProgressFill.BackgroundColor3 = COLOR_EMERALD
+		end
+		updateGoalBarVisibility()
+		return
+	end
+
+	-- Tracked Collection target replaces GoalBar until cancelled or owned
+	local trackedGoal = ClientData:GetOneData(dataKey.trackedGoal)
+	local trackedCategory, trackedItem = EcoPresets.ParseTrackedGoal(trackedGoal)
+	if trackedCategory and trackedItem then
+		local ownedMap = if trackedCategory == "coin"
+			then (loadoutState.ownedCoins or ClientData:GetOneData(dataKey.ownedCoins) or {})
+			elseif trackedCategory == "desk" then (loadoutState.ownedDeskSetups or ClientData:GetOneData(
+				dataKey.ownedDeskSetups
+			) or {})
+			else (loadoutState.ownedChairs or ClientData:GetOneData(dataKey.ownedChairs) or {})
+		if ownedMap[trackedItem.id] ~= true then
+			GoalActionChip.Text = "View"
+			GoalActionChip.Visible = true
+			currentGoalAction = { kind = "collectionItem", category = trackedCategory, itemId = trackedItem.id }
+			setGoalTextLayout(true, true)
+			if EcoPresets.GetItemSource(trackedItem) == "achievement" then
+				local ach = PlayerPresets.GetAchievementById(trackedItem.achievementId)
+				local rebirthTree = ClientData:GetOneData(dataKey.rebirthTree) or {}
+				local records = PlayerPresets.NormalizeRecords(ClientData:GetOneData(dataKey.records))
+				local ownedCoinCount = EcoPresets.CountOwnedInCategory(
+					"coin",
+					loadoutState.ownedCoins or ClientData:GetOneData(dataKey.ownedCoins) or {}
+				)
+				local cur, target = PlayerPresets.GetAchievementProgress(ach, {
+					bestStreak = ClientData:GetOneData(dataKey.bestStreak) or 0,
+					currentStreak = currentRunSnapshot.runData.currentStreak or 0,
+					coinSpreadLevel = rebirthTree.polishedStart or 0,
+					ownedCoinCount = ownedCoinCount,
+					edgeStands = records.edgeStands or 0,
+					perfectFives = records.perfectFives or 0,
+				})
+				local ratio = math.clamp(cur / math.max(target, 1), 0, 1)
+				GoalText.Text = `Track: {trackedItem.displayName} ({cur}/{target})`
+				GoalProgressFill.Size = UDim2.fromScale(math.max(ratio, 0.04), 1)
+				GoalProgressFill.BackgroundColor3 = COLOR_CYAN
+			else
+				local cost = math.max(trackedItem.cost or 0, 1)
+				local ratio = math.clamp(cash / cost, 0, 1)
+				if cash >= cost then
+					GoalText.Text = `Ready: {trackedItem.displayName}!`
+					GoalProgressFill.BackgroundColor3 = COLOR_EMERALD
+				else
+					GoalText.Text =
+						`Track: {trackedItem.displayName} ($ {Util.FormatNumber(cash, true)}/$ {Util.FormatNumber(
+							cost,
+							true
+						)})`
+					GoalProgressFill.BackgroundColor3 = COLOR_GOLD
+				end
+				GoalProgressFill.Size = UDim2.fromScale(math.max(ratio, 0.04), 1)
+			end
+			updateGoalBarVisibility()
+			return
+		end
+	end
+
+	-- Default progression goals (restored cleanly when no tracked target)
 	local rebirthCount = rebirthState.rebirth or ClientData:GetOneData(dataKey.rebirth) or 0
 	local minCash = rebirthState.rebirthMinCash
 		or (currentOnboarding and currentOnboarding.rebirthMinCash)
@@ -777,13 +1036,12 @@ local function refreshGoalBar()
 
 	if coinCount <= 1 and rebirthPoints >= coinSpreadCost then
 		GoalText.Text = `Unlock 2 Coins/Flip ({coinSpreadCost} RP)`
-		GoalText.Size = UDim2.new(1, -118, 0.56, 0)
-		GoalText.TextXAlignment = Enum.TextXAlignment.Left
 		GoalProgressFill.Size = UDim2.fromScale(1, 1)
 		GoalProgressFill.BackgroundColor3 = COLOR_GOLD
 		GoalActionChip.Text = "Unlock"
 		GoalActionChip.Visible = true
 		currentGoalAction = "rebirth"
+		setGoalTextLayout(true, true)
 		updateGoalBarVisibility()
 		return
 	end
@@ -792,29 +1050,29 @@ local function refreshGoalBar()
 		if canRebirth then
 			local hint = if coinCount <= 1 then "-> 2 Coins!" else ""
 			GoalText.Text = `Rebirth Ready! +{Util.FormatNumber(pointGain, true)} RP {hint}`
-			GoalText.Size = UDim2.new(1, -118, 0.56, 0)
-			GoalText.TextXAlignment = Enum.TextXAlignment.Left
 			GoalProgressFill.Size = UDim2.fromScale(1, 1)
 			GoalProgressFill.BackgroundColor3 = COLOR_EMERALD
 			GoalActionChip.Text = "Rebirth"
 			GoalActionChip.Visible = true
 			currentGoalAction = "rebirth"
+			setGoalTextLayout(true, true)
 		else
 			local ratio = math.clamp(cash / math.max(minCash, 1), 0, 1)
 			local pct = math.floor(ratio * 100)
 			GoalText.Text = `Next Goal: Rebirth at $ {Util.FormatNumber(minCash, true)} ({pct}%)`
 			GoalProgressFill.Size = UDim2.fromScale(math.max(ratio, 0.04), 1)
 			GoalProgressFill.BackgroundColor3 = COLOR_CYAN
+			setGoalTextLayout(false, true)
 		end
 		updateGoalBarVisibility()
 		return
 	end
 
-	-- After first rebirth + multi-coin unlocked: show next unowned Coin target
+	-- After first rebirth + multi-coin unlocked: show next unowned shop Coin target (excluding achievement coins)
 	local ownedCoins = loadoutState.ownedCoins or ClientData:GetOneData(dataKey.ownedCoins) or {}
 	local nextCoin = nil
 	for _, item in ipairs(EcoPresets.GrowthShopItems.coin or {}) do
-		if ownedCoins[item.id] ~= true then
+		if EcoPresets.IsShopPurchasableItem(item) and ownedCoins[item.id] ~= true then
 			nextCoin = item
 			break
 		end
@@ -823,16 +1081,16 @@ local function refreshGoalBar()
 		local ratio = math.clamp(cash / math.max(nextCoin.cost, 1), 0, 1)
 		if cash >= nextCoin.cost then
 			GoalText.Text = `Can Buy: {nextCoin.displayName}`
-			GoalText.Size = UDim2.new(1, -118, 0.56, 0)
-			GoalText.TextXAlignment = Enum.TextXAlignment.Left
 			GoalActionChip.Text = "View"
 			GoalActionChip.Visible = true
-			currentGoalAction = { kind = "collectionCoin", itemId = nextCoin.id }
+			currentGoalAction = { kind = "collectionItem", category = "coin", itemId = nextCoin.id }
+			setGoalTextLayout(true, true)
 		else
 			GoalText.Text = `Next Coin: {nextCoin.displayName} ($ {Util.FormatNumber(cash, true)}/$ {Util.FormatNumber(
 				nextCoin.cost,
 				true
 			)})`
+			setGoalTextLayout(false, true)
 		end
 		GoalProgressFill.Size = UDim2.fromScale(math.max(ratio, 0.04), 1)
 		GoalProgressFill.BackgroundColor3 = COLOR_GOLD
@@ -840,6 +1098,7 @@ local function refreshGoalBar()
 		GoalText.Text = `Rebirth Progress: $ {Util.FormatNumber(cash, true)} / $ {Util.FormatNumber(minCash, true)}`
 		GoalProgressFill.Size = UDim2.fromScale(math.clamp(cash / math.max(minCash, 1), 0.04, 1), 1)
 		GoalProgressFill.BackgroundColor3 = COLOR_CYAN
+		setGoalTextLayout(false, true)
 	end
 	updateGoalBarVisibility()
 end
@@ -1252,7 +1511,14 @@ function CoinFlipUi.Init()
 		updateGoalBarVisibility()
 	end)
 
-	ClientData:ObserveKeys({ dataKey.wins }, function(_, isInitial)
+	ClientData:ObserveKeys({
+		dataKey.wins,
+		dataKey.trackedGoal,
+		dataKey.dailyClaim,
+		dataKey.achievements,
+		dataKey.bestStreak,
+		dataKey.rebirthTree,
+	}, function(_, isInitial)
 		if initialized and not isInitial then
 			refreshCashAndUpgradeDisplays()
 			refreshGuide()
@@ -1294,12 +1560,20 @@ function CoinFlipUi.Init()
 	uiController.BindButton(GoalActionChip, function()
 		if currentGoalAction == "rebirth" then
 			SystemMgr.systems.RebirthSystem:OpenGuideRebirth()
-		elseif typeof(currentGoalAction) == "table" and currentGoalAction.kind == "collectionCoin" then
+		elseif currentGoalAction == "profileDaily" then
+			ProfileWindow:SetAttribute("RequestedTab", "daily")
+			uiController.OpenWindow("Windows.Profile")
+		elseif typeof(currentGoalAction) == "table" and currentGoalAction.kind == "collectionItem" then
 			SystemMgr.systems.EcoSystem:OpenGuideShopItem({
-				category = "coin",
+				category = currentGoalAction.category or "coin",
 				itemId = currentGoalAction.itemId,
 			})
 		end
+	end)
+
+	uiController.BindButton(GoalModeChip, function()
+		goalBarMode = if goalBarMode == "daily" then "goal" else "daily"
+		refreshGoalBar()
 	end)
 
 	uiController.SetOneLineTip(StreakCard, {
@@ -1350,7 +1624,7 @@ end
 local function applyRunStateSnapshot(args, options)
 	local stateVersion = args.stateVersion
 	if typeof(stateVersion) == "number" then
-		if stateVersion < latestRunStateVersion then
+		if stateVersion <= latestRunStateVersion then
 			return false
 		end
 		latestRunStateVersion = stateVersion
@@ -1412,31 +1686,12 @@ local function applyRunStateSnapshot(args, options)
 
 	if options and options.delayCashReveal then
 		pendingFlipRevealReward = math.max(options.delayCashReveal, 0)
+		-- CoinFlipSystem/init.lua patches all non-wins fields at the version-gated boundary;
+		-- FlipResolved patches wins here after setting pendingFlipRevealReward to mask reward until landing.
+		ClientData:ApplyPatch({
+			[dataKey.wins] = cash,
+		})
 	end
-
-	local patch = {
-		[dataKey.wins] = cash,
-		[dataKey.runData] = incomingRunData,
-	}
-	if args.dailyClaim then
-		patch[dataKey.dailyClaim] = args.dailyClaim
-	end
-	if args.loadoutState then
-		patch.loadoutState = args.loadoutState
-		patch[dataKey.equippedCoin] = args.loadoutState.equippedCoin
-		patch[dataKey.ownedCoins] = args.loadoutState.ownedCoins
-		patch[dataKey.equippedDeskSetup] = args.loadoutState.equippedDeskSetup
-		patch[dataKey.ownedDeskSetups] = args.loadoutState.ownedDeskSetups
-		patch[dataKey.equippedChair] = args.loadoutState.equippedChair
-		patch[dataKey.ownedChairs] = args.loadoutState.ownedChairs
-	end
-	if args.rebirthState then
-		patch.rebirthState = args.rebirthState
-		patch[dataKey.rebirth] = args.rebirthState.rebirth
-		patch[dataKey.fateShards] = args.rebirthState.fateShards
-		patch[dataKey.rebirthTree] = args.rebirthState.rebirthTree
-	end
-	ClientData:ApplyPatch(patch)
 
 	if not (options and options.deferVisualReveal) then
 		local streakNow = currentRunSnapshot.runData.currentStreak or 0
@@ -1484,6 +1739,35 @@ function CoinFlipUi.FlipResolved(args)
 	local newStreak = (args.runData and args.runData.currentStreak) or args.streak or 0
 	local streakBroken = previousStreak >= 2 and newStreak == 0 and args.edgeStand ~= true
 	local isAutoSnapshot = autoFlipEnabled
+	-- Accumulate Auto Summary strictly from server-confirmed Auto flips matching their originating Auto session.
+	-- Retains the sessionId across stop/window-open so an already in-flight Auto flip is not dropped, while
+	-- isolating it into previousAutoSummary if a new Auto session started before the old response returned.
+	-- Uses only outcome.reward (excludes manual clicks, spending, top-ups, daily rewards, table bonuses, and rebirth).
+	if args.isAutoFlip == true and typeof(args.autoSessionId) == "number" then
+		local rewardCash = math.max(0, args.reward or 0)
+		if args.autoSessionId == autoSummary.sessionId then
+			autoSummary.flips += 1
+			autoSummary.cash += rewardCash
+			if not autoSummary.active then
+				autoSummary.endedAt = math.max(autoSummary.endedAt or 0, os.clock())
+			end
+			previousAutoSummary = nil
+			publishAutoSummary()
+			if autoSummary.active then
+				refreshAutoSummaryPill()
+			else
+				showStoppedAutoSummaryPill()
+			end
+		elseif previousAutoSummary ~= nil and args.autoSessionId == previousAutoSummary.sessionId then
+			previousAutoSummary.flips += 1
+			previousAutoSummary.cash += rewardCash
+			previousAutoSummary.endedAt = math.max(previousAutoSummary.endedAt or 0, os.clock())
+			publishAutoSummary()
+			if not autoSummary.active and autoSummary.flips <= 0 then
+				showStoppedAutoSummaryPill()
+			end
+		end
+	end
 	-- Apply authoritative server state immediately so mid-flight bonuses (e.g. Table Bonus)
 	-- are never overwritten by a stale pre-animation snapshot when the coin lands.
 	applyRunStateSnapshot(args, {

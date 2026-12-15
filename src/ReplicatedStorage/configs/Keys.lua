@@ -67,6 +67,10 @@ Keys.DataKey = {
 	rebirthTree = "rebirthTree",
 	autoFlipUnlocked = "autoFlipUnlocked",
 	runData = "runData",
+	trackedGoal = "trackedGoal",
+	achievements = "achievements",
+	equippedTitle = "equippedTitle",
+	records = "records",
 	---- game pass ----
 	gamePasses = "gamePasses",
 	processedReceipts = "processedReceipts",

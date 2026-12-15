@@ -454,6 +454,22 @@ function Presets.GetDailyGoalDay(now)
 	return math.floor((now or os.time()) / GameConfig.OneDay)
 end
 
+function Presets.GetDisplayDailyGoals(dailyClaim, now)
+	local flipGoals = if typeof(dailyClaim) == "table" and typeof(dailyClaim.flipACoinGoals) == "table"
+		then dailyClaim.flipACoinGoals
+		else nil
+	if not flipGoals then
+		return {}, {}
+	end
+	local currentDay = Presets.GetDailyGoalDay(now)
+	if flipGoals.day ~= currentDay then
+		return {}, {}
+	end
+	local progressMap = if typeof(flipGoals.progress) == "table" then flipGoals.progress else {}
+	local claimedMap = if typeof(flipGoals.claimed) == "table" then flipGoals.claimed else {}
+	return progressMap, claimedMap
+end
+
 function Presets.NormalizeDailyGoals(dailyClaim, currentDay)
 	local changed = false
 	local flipGoals = dailyClaim.flipACoinGoals

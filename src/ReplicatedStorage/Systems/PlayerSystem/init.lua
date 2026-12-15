@@ -19,6 +19,7 @@ local Onboarding = require(Replicated.Systems.CoinFlipSystem.Modules.Onboarding)
 local PlayerPresets = require(script.Presets)
 local Types = require(Replicated.configs.Types)
 local Keys = require(Replicated.configs.Keys)
+local RateLimit = require(Replicated.modules.RateLimit)
 local Util = require(Replicated.modules.Util)
 local GameConfig = require(Replicated.configs.GameConfig)
 local ScheduleModule = require(Replicated.modules.ScheduleModule)
@@ -30,6 +31,8 @@ local dataKey = Keys.DataKey
 
 ---- server variables ----
 local PlayerServerClass, PlayerLeaderstats, AnalyticsQueue
+local equipTitleRateLimits: { [number]: number } = {}
+local EQUIP_TITLE_COOLDOWN_SECONDS = 0.2
 
 ---- client variables ----
 local LocalPlayer, ClientData
@@ -43,9 +46,14 @@ local PlayerSystem = {
 		"UpdateLeaderStats",
 		"UpdatePlayerHeadGui",
 		"InitData",
+		"EvaluateAchievements",
+		"RecordFlipOutcome",
+		"GetNormalizedProgressionData",
 	},
 	RemoteMethods = {
-		ClientToServer = {},
+		ClientToServer = {
+			"RequestEquipTitle",
+		},
 		ServerToClient = {
 			"InitializePlayer",
 			"AddExp",
@@ -103,6 +111,12 @@ function PlayerSystem:PlayerAdded(sender, player, args)
 			self:InitData(player)
 		end
 		AnalyticsQueue.LogOnboardingStepDirect(player, 1, 1, "login")
+
+		-- Reconcile progression fields and perform silent idempotent retroactive achievement checks before initial snapshot.
+		self:EvaluateAchievements(SENDER, player, {
+			silent = true,
+			source = "join",
+		})
 
 		PlayerLeaderstats.Create(player, playerIns:GetAllData())
 		self:InitializePlayer(SENDER, player, {
@@ -176,6 +190,7 @@ function PlayerSystem:PlayerRemoving(sender, player, args)
 			return
 		end
 		self.players[player.UserId] = nil
+		equipTitleRateLimits[player.UserId] = nil
 	end
 end
 
@@ -233,7 +248,238 @@ end
 
 ---- [[ common ]] ----
 
+local validCoinIdLookup = {}
+for _, item in ipairs(EcoPresets.GrowthShopItems.coin or {}) do
+	validCoinIdLookup[item.id] = true
+end
+table.freeze(validCoinIdLookup)
+
+local function normalizePlayerProgression(playerIns)
+	local records, recordsChanged = PlayerPresets.NormalizeRecords(playerIns:GetOneData(dataKey.records))
+	if recordsChanged then
+		playerIns:SetOneData(dataKey.records, records)
+	end
+
+	local achievements, achievementsChanged =
+		PlayerPresets.NormalizeAchievements(playerIns:GetOneData(dataKey.achievements))
+	if achievementsChanged then
+		playerIns:SetOneData(dataKey.achievements, achievements)
+	end
+
+	local equippedTitle = playerIns:GetOneData(dataKey.equippedTitle)
+	if
+		typeof(equippedTitle) ~= "string"
+		or (equippedTitle ~= "" and not PlayerPresets.IsTitleUnlocked(equippedTitle, achievements))
+	then
+		equippedTitle = ""
+		playerIns:SetOneData(dataKey.equippedTitle, equippedTitle)
+	end
+
+	return records, achievements, equippedTitle
+end
+
+function PlayerSystem:RequestEquipTitle(sender, player, args)
+	if IsServer then
+		GetSystemMgr()
+		local requestingPlayer = Util.ResolveRequestingPlayer(sender, player)
+		if not requestingPlayer or not Util.IsPlayerActive(requestingPlayer) or typeof(args) ~= "table" then
+			return
+		end
+		player = requestingPlayer
+		if not RateLimit.TryConsume(equipTitleRateLimits, player.UserId, EQUIP_TITLE_COOLDOWN_SECONDS) then
+			return
+		end
+
+		local titleId = args.titleId
+		if typeof(titleId) ~= "string" then
+			return
+		end
+
+		local playerIns = PlayerServerClass.GetIns(player)
+		if not playerIns or not playerIns:GetAllData() then
+			return
+		end
+
+		local _, achievements, currentTitle = normalizePlayerProgression(playerIns)
+		if titleId ~= "" and not PlayerPresets.IsTitleUnlocked(titleId, achievements) then
+			SystemMgr.systems.CoinFlipSystem:SyncPlayerState(SENDER, player)
+			return
+		end
+		if currentTitle == titleId then
+			return
+		end
+
+		local saved = playerIns:SetOneData(dataKey.equippedTitle, titleId)
+		if not saved then
+			return
+		end
+		self:UpdatePlayerHeadGui(player)
+		SystemMgr.systems.CoinFlipSystem:SyncPlayerState(SENDER, player)
+	else
+		--
+	end
+end
+
 ---- [[ server ]] ----
+
+function PlayerSystem:GetNormalizedProgressionData(sender, player)
+	if not IsServer then
+		return nil
+	end
+	GetSystemMgr()
+	if sender ~= SENDER or not Util.IsPlayerActive(player) then
+		return nil
+	end
+	local playerIns = PlayerServerClass.GetIns(player)
+	if not playerIns or not playerIns:GetAllData() then
+		return nil
+	end
+
+	local records, achievements, equippedTitle = normalizePlayerProgression(playerIns)
+	return {
+		records = table.clone(records),
+		achievements = table.clone(achievements),
+		equippedTitle = equippedTitle,
+	}
+end
+
+function PlayerSystem:RecordFlipOutcome(sender, player, outcome, reward)
+	if not IsServer then
+		return nil
+	end
+	GetSystemMgr()
+	if sender ~= SENDER or not Util.IsPlayerActive(player) or typeof(outcome) ~= "table" then
+		return nil
+	end
+	local playerIns = PlayerServerClass.GetIns(player)
+	if not playerIns or not playerIns:GetAllData() then
+		return nil
+	end
+
+	local records, changed = PlayerPresets.NormalizeRecords(playerIns:GetOneData(dataKey.records))
+	local safeReward = if typeof(reward) == "number"
+			and reward > 0
+			and reward < math.huge
+			and reward == reward
+		then math.floor(reward)
+		else 0
+	if safeReward > records.bestSingleFlip then
+		records.bestSingleFlip = safeReward
+		changed = true
+	end
+	if outcome.comboKey == "jackpot" then
+		records.perfectFives += 1
+		changed = true
+	end
+	if outcome.edgeStand == true then
+		records.edgeStands += 1
+		changed = true
+	end
+	if outcome.luckyCoinReroll == true then
+		records.luckyRerolls += 1
+		changed = true
+	end
+
+	if changed then
+		playerIns:SetOneData(dataKey.records, records)
+	end
+	return records
+end
+
+function PlayerSystem:EvaluateAchievements(sender, player, options)
+	if not IsServer then
+		return nil
+	end
+	GetSystemMgr()
+	if sender ~= SENDER or not Util.IsPlayerActive(player) then
+		return nil
+	end
+	local playerIns = PlayerServerClass.GetIns(player)
+	if not playerIns or not playerIns:GetAllData() then
+		return nil
+	end
+
+	local records, achievements = normalizePlayerProgression(playerIns)
+	local ownedCoins = playerIns:GetOneData(dataKey.ownedCoins)
+	if typeof(ownedCoins) ~= "table" then
+		ownedCoins = {
+			[EcoPresets.LoadoutDefaults.equippedCoin] = true,
+		}
+		if not playerIns:SetOneData(dataKey.ownedCoins, ownedCoins) then
+			return nil
+		end
+	elseif ownedCoins[EcoPresets.LoadoutDefaults.equippedCoin] ~= true then
+		ownedCoins = table.clone(ownedCoins)
+		ownedCoins[EcoPresets.LoadoutDefaults.equippedCoin] = true
+		if not playerIns:SetOneData(dataKey.ownedCoins, ownedCoins) then
+			return nil
+		end
+	end
+
+	local runData = playerIns:GetOneData(dataKey.runData)
+	local rebirthTree = playerIns:GetOneData(dataKey.rebirthTree)
+	local snapshot = {
+		bestStreak = playerIns:GetOneData(dataKey.bestStreak) or 0,
+		currentStreak = if typeof(runData) == "table" then runData.currentStreak or 0 else 0,
+		coinSpreadLevel = if typeof(rebirthTree) == "table" then rebirthTree.polishedStart or 0 else 0,
+		edgeStands = records.edgeStands or 0,
+		perfectFives = records.perfectFives or 0,
+		eventEdgeStand = typeof(options) == "table" and options.edgeStand == true,
+		eventPerfectFive = typeof(options) == "table" and options.perfectFive == true,
+	}
+
+	local evalResult = PlayerPresets.EvaluateAchievements(achievements, ownedCoins, snapshot, validCoinIdLookup)
+	if evalResult.achievementsChanged then
+		if not playerIns:SetOneData(dataKey.achievements, evalResult.achievements) then
+			return nil
+		end
+	end
+	if evalResult.ownedChanged then
+		-- Ownership only: never overwrite equippedCoin when granting achievement coins.
+		if not playerIns:SetOneData(dataKey.ownedCoins, evalResult.ownedCoins) then
+			return nil
+		end
+	end
+
+	local silent = typeof(options) == "table" and options.silent == true
+	local newlyUnlockedIds = {}
+	for _, achievement in ipairs(evalResult.newlyUnlocked) do
+		table.insert(newlyUnlockedIds, {
+			id = achievement.id,
+			displayName = achievement.displayName,
+			rewardCoinId = achievement.rewardCoinId,
+			titleId = achievement.titleId,
+			titleName = achievement.titleName,
+		})
+		if not silent then
+			local rewardSuffix = ""
+			if achievement.rewardCoinId then
+				local coinName = EcoPresets.GetShopItemDisplayName("coin", achievement.rewardCoinId)
+				rewardSuffix = ` · Unlocked {coinName}`
+			elseif typeof(achievement.titleName) == "string" and achievement.titleName ~= "" then
+				rewardSuffix = ` · Title "{achievement.titleName}"`
+			end
+			SystemMgr.systems.GuiSystem:SetNotification(SENDER, player, {
+				text = `Achievement: {achievement.displayName}{rewardSuffix}`,
+				lastTime = 3.2,
+				soundName = "notification",
+				textColor = Color3.fromRGB(255, 224, 158),
+			})
+		end
+	end
+
+	if evalResult.achievementsChanged or evalResult.ownedChanged then
+		self:UpdatePlayerHeadGui(player)
+	end
+
+	return {
+		achievements = evalResult.achievements,
+		ownedCoins = evalResult.ownedCoins,
+		newlyUnlocked = newlyUnlockedIds,
+		newlyGrantedCoins = evalResult.newlyGrantedCoins,
+		changed = evalResult.achievementsChanged or evalResult.ownedChanged,
+	}
+end
 
 function PlayerSystem:UpdateLeaderStats(player)
 	local playerIns = PlayerServerClass.GetIns(player)
@@ -278,9 +524,18 @@ function PlayerSystem:UpdatePlayerHeadGui(player: Player)
 	onPlayerHead.vip.Text = `Streak {streak}`
 	onPlayerHead.cardPackOpened.Visible = true
 	if onboarding.isComplete then
+		local _, achievements, equippedTitle = normalizePlayerProgression(playerIns)
+		local titleName = if equippedTitle ~= "" and PlayerPresets.IsTitleUnlocked(equippedTitle, achievements)
+			then PlayerPresets.GetTitleDisplayName(equippedTitle)
+			else ""
 		onPlayerHead.cardPackOpened.Text = equippedCoinName
-		onPlayerHead.cash.Visible = not isSeated
-		onPlayerHead.cash.Text = `$ {Util.FormatNumber(cash, true)}`
+		if titleName ~= "" then
+			onPlayerHead.cash.Visible = true
+			onPlayerHead.cash.Text = if isSeated then titleName else `{titleName} · $ {Util.FormatNumber(cash, true)}`
+		else
+			onPlayerHead.cash.Visible = not isSeated
+			onPlayerHead.cash.Text = `$ {Util.FormatNumber(cash, true)}`
+		end
 	else
 		onPlayerHead.cardPackOpened.Text = Onboarding.BuildActionText(onboarding, {
 			streak = streak,

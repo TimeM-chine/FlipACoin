@@ -58,6 +58,14 @@ Textures.UI = table.freeze({
 	goalCrown = "rbxassetid://106034186223781",
 	coinSpread = "rbxassetid://109815043305227",
 	ripple = "rbxassetid://14534331812",
+	-- GOAL-003 Collection, Profile, Daily, Achievements & Auto Summary icons (assets/ui_v3/)
+	profile = "rbxassetid://81731952056247",
+	daily = "rbxassetid://115314783407432",
+	trophy = "rbxassetid://102458050740960",
+	titleSeal = "rbxassetid://115451697124065",
+	trackPin = "rbxassetid://129955144674868",
+	hiddenClue = "rbxassetid://116580877467328",
+	autoSummary = "rbxassetid://117862033934475",
 	-- 9-Slice Frames, Banners, Buttons & Decorative Overlays
 	frameWindowOak = "rbxassetid://84142013299782",
 	frameParchmentCard = "rbxassetid://114503324222273",
@@ -191,6 +199,8 @@ Textures.FlipACoinItems = {
 		coin8 = { icon = "rbxassetid://93911197854572" },
 		coin9 = { icon = "rbxassetid://128618077571452" },
 		coin10 = { icon = "rbxassetid://105862323163418" },
+		coin_ember = { icon = "rbxassetid://102007799567617" },
+		coin_twin_crest = { icon = "rbxassetid://95397565409554" },
 	},
 	desk = {
 		["1"] = { icon = "rbxassetid://89476185096602" },

@@ -408,6 +408,9 @@ function RebirthSystem:RequestRebirthUpgrade(sender, player, args)
 			playerIns:SetOneData(dataKey.runData, runData)
 		end
 
+		SystemMgr.systems.PlayerSystem:EvaluateAchievements(SENDER, player, {
+			source = "rebirthUpgrade",
+		})
 		SystemMgr.systems.PlayerSystem:UpdateLeaderStats(player)
 		SystemMgr.systems.PlayerSystem:UpdatePlayerHeadGui(player)
 		SystemMgr.systems.TableSeatSystem:RefreshAudienceState(SENDER)

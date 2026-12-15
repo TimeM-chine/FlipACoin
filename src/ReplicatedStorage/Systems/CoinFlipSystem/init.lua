@@ -21,6 +21,8 @@ local dataKey = Keys.DataKey
 local PlayerServerClass
 
 ---- client variables ----
+local ClientData
+local latestClientStateVersion = 0
 local CoinFlipUi = { pendingCalls = {} }
 setmetatable(CoinFlipUi, Types.mt)
 
@@ -32,6 +34,7 @@ local CoinFlipSystem = {
 		"HandleGuideCoinEquipped",
 		"RequestFakeFlip",
 		"SyncPlayerState",
+		"GetLatestClientStateVersion",
 	},
 	RemoteMethods = {
 		ClientToServer = {
@@ -60,6 +63,7 @@ if IsServer then
 	PlayerServerClass = require(ServerStorage.classes.PlayerServerClass)
 else
 	CoinFlipSystem.Server = setmetatable({}, CoinFlipSystem)
+	ClientData = require(Replicated.Systems.ClientData)
 end
 
 local function GetSystemMgr()
@@ -225,6 +229,7 @@ local function buildClientState(player)
 	local bonusStats = applyCashBuffBonuses(player, ecoSystem:GetLoadoutBonuses(SENDER, player))
 	local derivedStats = Presets.BuildDerivedStats(runData, bonusStats)
 	local dailyClaim = normalizeDailyGoals(playerIns)
+	local progression = SystemMgr.systems.PlayerSystem:GetNormalizedProgressionData(SENDER, player) or {}
 
 	return {
 		cash = wins,
@@ -233,6 +238,18 @@ local function buildClientState(player)
 		derivedStats = derivedStats,
 		nextCosts = Presets.GetNextCosts(runData),
 		dailyClaim = dailyClaim,
+		bestStreak = playerIns:GetOneData(dataKey.bestStreak) or 0,
+		lifetimeFlips = playerIns:GetOneData(dataKey.lifetimeFlips) or 0,
+		lifetimeHeads = playerIns:GetOneData(dataKey.lifetimeHeads) or 0,
+		lifetimeCashEarned = playerIns:GetOneData(dataKey.lifetimeCashEarned) or 0,
+		level = playerIns:GetOneData(dataKey.level) or 1,
+		exp = playerIns:GetOneData(dataKey.exp) or 0,
+		records = progression.records,
+		achievements = progression.achievements,
+		equippedTitle = progression.equippedTitle or "",
+		trackedGoal = if loadoutState and typeof(loadoutState.trackedGoal) == "string"
+			then loadoutState.trackedGoal
+			else "",
 		seatState = getSeatState(player),
 		onboarding = Onboarding.BuildState(playerIns),
 		gamePasses = playerIns:GetOneData(dataKey.gamePasses),
@@ -267,6 +284,7 @@ local function syncPlayerState(self, player, extraArgs, useFlipResolved)
 	end
 
 	SystemMgr.systems.EcoSystem.Client:SyncLoadoutState(player, {
+		stateVersion = payload.stateVersion,
 		cash = payload.cash,
 		gamePasses = payload.gamePasses,
 		loadoutState = payload.loadoutState,
@@ -542,6 +560,12 @@ local function resolveActorFlip(self, actor)
 		dailyClaim = dailyGoalProgress.dailyClaim
 		dailyGoalCompletions = dailyGoalProgress.completedGoals
 		dailyGoalReward = dailyGoalProgress.rewardTotal
+		SystemMgr.systems.PlayerSystem:RecordFlipOutcome(SENDER, actor.player, outcome, reward)
+		SystemMgr.systems.PlayerSystem:EvaluateAchievements(SENDER, actor.player, {
+			source = "flip",
+			edgeStand = outcome.edgeStand == true,
+			perfectFive = outcome.comboKey == "jackpot",
+		})
 		tableJackpot = grantTableJackpotRewards(actor, outcome)
 	end
 
@@ -785,9 +809,20 @@ function CoinFlipSystem:RequestFlip(sender, player, args)
 		})
 	end
 
+	local isAutoFlip = typeof(args) == "table" and args.isAutoFlip == true
+	local autoSessionId = if isAutoFlip
+		and typeof(args.autoSessionId) == "number"
+		and args.autoSessionId >= 0
+		and args.autoSessionId == math.floor(args.autoSessionId)
+		and args.autoSessionId < 1e9
+		then args.autoSessionId
+		else nil
+
 	syncPlayerState(self, player, {
 		result = observedPayload.result,
 		reward = resolvedFlip.reward,
+		isAutoFlip = isAutoFlip,
+		autoSessionId = autoSessionId,
 		streak = runData.currentStreak,
 		coinCount = observedPayload.coinCount,
 		coinResults = observedPayload.coinResults,
@@ -978,8 +1013,97 @@ function CoinFlipSystem:BuyUpgrade(sender, player, args)
 	})
 end
 
+function CoinFlipSystem:GetLatestClientStateVersion()
+	if IsServer then
+		return 0
+	end
+	return latestClientStateVersion
+end
+
+local function applyClientProgressionPatch(args, includeCash: boolean): boolean
+	if typeof(args) ~= "table" then
+		return false
+	end
+	local stateVersion = args.stateVersion
+	if typeof(stateVersion) == "number" then
+		if stateVersion <= latestClientStateVersion then
+			return false
+		end
+		latestClientStateVersion = stateVersion
+	end
+
+	local patch = {}
+	if includeCash then
+		local cash = args.cash or args.wins
+		if typeof(cash) == "number" then
+			patch[dataKey.wins] = cash
+		end
+	end
+	if typeof(args.runData) == "table" then
+		patch[dataKey.runData] = args.runData
+	end
+	if typeof(args.loadoutState) == "table" then
+		patch.loadoutState = args.loadoutState
+		patch[dataKey.equippedCoin] = args.loadoutState.equippedCoin
+		patch[dataKey.ownedCoins] = args.loadoutState.ownedCoins
+		patch[dataKey.equippedDeskSetup] = args.loadoutState.equippedDeskSetup
+		patch[dataKey.ownedDeskSetups] = args.loadoutState.ownedDeskSetups
+		patch[dataKey.equippedChair] = args.loadoutState.equippedChair
+		patch[dataKey.ownedChairs] = args.loadoutState.ownedChairs
+	end
+	if typeof(args.rebirthState) == "table" then
+		patch.rebirthState = args.rebirthState
+		patch[dataKey.rebirth] = args.rebirthState.rebirth
+		patch[dataKey.fateShards] = args.rebirthState.fateShards
+		patch[dataKey.rebirthTree] = args.rebirthState.rebirthTree
+	end
+	if typeof(args.gamePasses) == "table" then
+		patch[dataKey.gamePasses] = args.gamePasses
+	end
+	if typeof(args.bestStreak) == "number" then
+		patch[dataKey.bestStreak] = args.bestStreak
+	end
+	if typeof(args.lifetimeFlips) == "number" then
+		patch[dataKey.lifetimeFlips] = args.lifetimeFlips
+	end
+	if typeof(args.lifetimeHeads) == "number" then
+		patch[dataKey.lifetimeHeads] = args.lifetimeHeads
+	end
+	if typeof(args.lifetimeCashEarned) == "number" then
+		patch[dataKey.lifetimeCashEarned] = args.lifetimeCashEarned
+	end
+	if typeof(args.level) == "number" then
+		patch[dataKey.level] = args.level
+	end
+	if typeof(args.exp) == "number" then
+		patch[dataKey.exp] = args.exp
+	end
+	if typeof(args.records) == "table" then
+		patch[dataKey.records] = args.records
+	end
+	if typeof(args.achievements) == "table" then
+		patch[dataKey.achievements] = args.achievements
+	end
+	if typeof(args.equippedTitle) == "string" then
+		patch[dataKey.equippedTitle] = args.equippedTitle
+	end
+	if typeof(args.trackedGoal) == "string" then
+		patch[dataKey.trackedGoal] = args.trackedGoal
+	end
+	if typeof(args.dailyClaim) == "table" then
+		patch[dataKey.dailyClaim] = args.dailyClaim
+	end
+	if next(patch) ~= nil then
+		ClientData:ApplyPatch(patch)
+	end
+	return true
+end
+
 function CoinFlipSystem:SyncRunState(sender, player, args)
 	if IsServer then
+		return
+	end
+	if not applyClientProgressionPatch(args, true) then
 		return
 	end
 
@@ -988,6 +1112,10 @@ end
 
 function CoinFlipSystem:FlipResolved(sender, player, args)
 	if IsServer then
+		return
+	end
+	-- Keep wins patching inside CoinFlipUi.FlipResolved so delayed cash reveal masks reward until landing.
+	if not applyClientProgressionPatch(args, false) then
 		return
 	end
 

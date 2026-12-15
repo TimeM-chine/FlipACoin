@@ -76,6 +76,15 @@ local function isNonDefaultCoin(coinId)
 	return typeof(coinId) == "string" and coinId ~= "" and coinId ~= getDefaultCoinId()
 end
 
+-- Exclude achievement-only coins from shop-purchase/equip onboarding steps while keeping all shop & VIP coins eligible.
+local function isShopNonDefaultCoin(coinId): boolean
+	if not isNonDefaultCoin(coinId) then
+		return false
+	end
+	local item = EcoPresets.GetShopItem("coin", coinId)
+	return EcoPresets.IsShopPurchasableItem(item)
+end
+
 local function getOwnedCoins(playerIns)
 	local ownedCoins = playerIns:GetOneData(dataKey.ownedCoins)
 	if typeof(ownedCoins) == "table" then
@@ -88,7 +97,7 @@ end
 local function getFirstOwnedNonDefaultCoinId(playerIns)
 	local ownedCoins = getOwnedCoins(playerIns)
 	for _, item in ipairs(EcoPresets.GrowthShopItems.coin or {}) do
-		if isNonDefaultCoin(item.id) and ownedCoins[item.id] == true then
+		if isShopNonDefaultCoin(item.id) and ownedCoins[item.id] == true then
 			return item.id
 		end
 	end
@@ -134,7 +143,12 @@ function Onboarding.GetCoinPurchaseTarget(playerIns)
 	local cash = playerIns:GetOneData(dataKey.wins) or 0
 
 	for _, item in ipairs(EcoPresets.GrowthShopItems.coin or {}) do
-		if isNonDefaultCoin(item.id) and ownedCoins[item.id] ~= true and cash >= item.cost then
+		if
+			isNonDefaultCoin(item.id)
+			and EcoPresets.IsShopPurchasableItem(item)
+			and ownedCoins[item.id] ~= true
+			and cash >= item.cost
+		then
 			return item
 		end
 	end
@@ -145,7 +159,7 @@ end
 function Onboarding.GetCoinEquipTarget(playerIns, state)
 	local ownedCoins = getOwnedCoins(playerIns)
 	local preferredCoinId = state and state.coinPurchasedItemId
-	if isNonDefaultCoin(preferredCoinId) and ownedCoins[preferredCoinId] == true then
+	if isShopNonDefaultCoin(preferredCoinId) and ownedCoins[preferredCoinId] == true then
 		return EcoPresets.GetShopItem("coin", preferredCoinId)
 	end
 
@@ -184,7 +198,7 @@ local function migrateState(playerIns, state)
 		migratedState.firstUpgradeKey = firstUpgradeKey or TARGET_UPGRADE_KEY
 		migratedState.rebirthDone = true
 		migratedState.coinPurchased = true
-		migratedState.coinPurchasedItemId = if isNonDefaultCoin(equippedCoin) then equippedCoin else ownedCoinId
+		migratedState.coinPurchasedItemId = if isShopNonDefaultCoin(equippedCoin) then equippedCoin else ownedCoinId
 		migratedState.coinEquipped = true
 		migratedState.completed = true
 		return migratedState
@@ -200,7 +214,7 @@ local function migrateState(playerIns, state)
 	if hasRebirthProgress(playerIns) then
 		migratedState.rebirthDone = true
 	end
-	if isNonDefaultCoin(equippedCoin) then
+	if isShopNonDefaultCoin(equippedCoin) then
 		migratedState.coinPurchased = true
 		migratedState.coinPurchasedItemId = equippedCoin
 		migratedState.coinEquipped = true
@@ -235,7 +249,7 @@ local function applyLiveProgress(playerIns, state)
 		state.rebirthDone = true
 		changed = true
 	end
-	if isNonDefaultCoin(equippedCoin) then
+	if isShopNonDefaultCoin(equippedCoin) then
 		if not state.coinPurchased or state.coinPurchasedItemId ~= equippedCoin then
 			state.coinPurchased = true
 			state.coinPurchasedItemId = equippedCoin
@@ -544,7 +558,7 @@ function Onboarding.ApplyAction(playerIns, action, context)
 		end
 	elseif action == "coinPurchase" then
 		local itemId = context and context.itemId
-		if isNonDefaultCoin(itemId) and (not state.coinPurchased or state.coinPurchasedItemId ~= itemId) then
+		if isShopNonDefaultCoin(itemId) and (not state.coinPurchased or state.coinPurchasedItemId ~= itemId) then
 			state.coinPurchased = true
 			state.coinPurchasedItemId = itemId
 			changed = true
@@ -552,7 +566,7 @@ function Onboarding.ApplyAction(playerIns, action, context)
 		end
 	elseif action == "coinEquip" then
 		local itemId = context and context.itemId
-		if isNonDefaultCoin(itemId) then
+		if isShopNonDefaultCoin(itemId) then
 			if not state.coinPurchased or state.coinPurchasedItemId ~= itemId then
 				state.coinPurchased = true
 				state.coinPurchasedItemId = itemId

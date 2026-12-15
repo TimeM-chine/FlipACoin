@@ -34,6 +34,7 @@ EcoPresets.GrowthShopItems = {
 			displayName = "Copper R Coin",
 			rarity = "Common",
 			role = "Starter",
+			source = "starter",
 			cost = 0,
 			stats = {
 				coinMultiplier = 1,
@@ -45,6 +46,7 @@ EcoPresets.GrowthShopItems = {
 			displayName = "Steel R Coin",
 			rarity = "Uncommon",
 			role = "Luck",
+			source = "shop",
 			cost = 180,
 			stats = {
 				coinMultiplier = 1.05,
@@ -56,6 +58,7 @@ EcoPresets.GrowthShopItems = {
 			displayName = "Golden R Coin",
 			rarity = "Rare",
 			role = "Streak",
+			source = "shop",
 			cost = 520,
 			stats = {
 				coinMultiplier = 1.16,
@@ -67,6 +70,7 @@ EcoPresets.GrowthShopItems = {
 			displayName = "Crimson Ring Coin",
 			rarity = "Epic",
 			role = "Cash",
+			source = "shop",
 			cost = 1400,
 			stats = {
 				coinMultiplier = 1.35,
@@ -78,6 +82,7 @@ EcoPresets.GrowthShopItems = {
 			displayName = "Amethyst R Coin",
 			rarity = "Epic",
 			role = "Value",
+			source = "shop",
 			cost = 3200,
 			stats = {
 				coinMultiplier = 1.55,
@@ -89,6 +94,8 @@ EcoPresets.GrowthShopItems = {
 			displayName = "Rose Gear Coin",
 			rarity = "Legendary",
 			role = "Premium",
+			source = "shop",
+			bundleHint = "VIP Pass",
 			cost = 6800,
 			stats = {
 				coinMultiplier = 1.82,
@@ -100,6 +107,7 @@ EcoPresets.GrowthShopItems = {
 			displayName = "Sunburst R Coin",
 			rarity = "Legendary",
 			role = "Perfect",
+			source = "shop",
 			cost = 12800,
 			stats = {
 				coinMultiplier = 2.15,
@@ -114,6 +122,7 @@ EcoPresets.GrowthShopItems = {
 			displayName = "Emerald Cut Coin",
 			rarity = "Mythic",
 			role = "Fortune",
+			source = "shop",
 			cost = 24000,
 			stats = {
 				coinMultiplier = 2.6,
@@ -128,6 +137,7 @@ EcoPresets.GrowthShopItems = {
 			displayName = "Sapphire Halo Coin",
 			rarity = "Mythic",
 			role = "Halo",
+			source = "shop",
 			cost = 50000,
 			stats = {
 				coinMultiplier = 3.2,
@@ -142,6 +152,8 @@ EcoPresets.GrowthShopItems = {
 			displayName = "Ancient Ruby Coin",
 			rarity = "Mythic",
 			role = "Apex",
+			source = "shop",
+			bundleHint = "Apex Bundle",
 			cost = 90000,
 			stats = {
 				coinMultiplier = 3.8,
@@ -151,6 +163,34 @@ EcoPresets.GrowthShopItems = {
 				tailsRerollChance = 0.05,
 			},
 		},
+		{
+			id = "coin_ember",
+			displayName = "Ember Coin",
+			rarity = "Rare",
+			role = "Streak",
+			source = "achievement",
+			achievementId = "streak_3",
+			unlockHint = "Reach a 3-round streak",
+			cost = 0,
+			stats = {
+				coinMultiplier = 1,
+				luckBonus = 0,
+			},
+		},
+		{
+			id = "coin_twin_crest",
+			displayName = "Twin Crest Coin",
+			rarity = "Rare",
+			role = "Multi-Coin",
+			source = "achievement",
+			achievementId = "twin_coins",
+			unlockHint = "Unlock 2 Coins/Flip (Coin Spread Lv.1)",
+			cost = 0,
+			stats = {
+				coinMultiplier = 1,
+				luckBonus = 0,
+			},
+		},
 	}),
 	desk = table.freeze({
 		{
@@ -158,6 +198,7 @@ EcoPresets.GrowthShopItems = {
 			displayName = "Tall Candle",
 			rarity = "Common",
 			role = "Starter",
+			source = "starter",
 			cost = 0,
 			stats = {
 				coinMultiplier = 1,
@@ -169,6 +210,7 @@ EcoPresets.GrowthShopItems = {
 			displayName = "Barrel Stein",
 			rarity = "Uncommon",
 			role = "Steady",
+			source = "shop",
 			cost = 260,
 			stats = {
 				coinMultiplier = 1.08,
@@ -180,6 +222,8 @@ EcoPresets.GrowthShopItems = {
 			displayName = "Balance Scale",
 			rarity = "Rare",
 			role = "Fast Cash",
+			source = "shop",
+			bundleHint = "VIP Pass",
 			cost = 760,
 			stats = {
 				coinMultiplier = 1.18,
@@ -191,6 +235,7 @@ EcoPresets.GrowthShopItems = {
 			displayName = "Quill Pot",
 			rarity = "Epic",
 			role = "Premium",
+			source = "shop",
 			cost = 1800,
 			stats = {
 				coinMultiplier = 1.30,
@@ -202,6 +247,7 @@ EcoPresets.GrowthShopItems = {
 			displayName = "Cosmic Globe",
 			rarity = "Epic",
 			role = "Fortune",
+			source = "shop",
 			cost = 4200,
 			stats = {
 				coinMultiplier = 1.42,
@@ -213,6 +259,7 @@ EcoPresets.GrowthShopItems = {
 			displayName = "Miner Trophy",
 			rarity = "Legendary",
 			role = "Perfect",
+			source = "shop",
 			cost = 8600,
 			stats = {
 				coinMultiplier = 1.56,
@@ -224,6 +271,7 @@ EcoPresets.GrowthShopItems = {
 			displayName = "Crimson Hourglass",
 			rarity = "Legendary",
 			role = "Momentum",
+			source = "shop",
 			cost = 15600,
 			stats = {
 				coinMultiplier = 1.72,
@@ -235,6 +283,8 @@ EcoPresets.GrowthShopItems = {
 			displayName = "Amethyst Hourglass",
 			rarity = "Mythic",
 			role = "Apex",
+			source = "shop",
+			bundleHint = "Apex Bundle",
 			cost = 30000,
 			stats = {
 				coinMultiplier = 1.90,
@@ -248,6 +298,7 @@ EcoPresets.GrowthShopItems = {
 			displayName = "Round Stool",
 			rarity = "Common",
 			role = "Starter",
+			source = "starter",
 			cost = 0,
 			stats = {
 				coinMultiplier = 1,
@@ -259,6 +310,7 @@ EcoPresets.GrowthShopItems = {
 			displayName = "Wooden Dining Chair",
 			rarity = "Common",
 			role = "Comfort",
+			source = "shop",
 			cost = 420,
 			stats = {
 				coinMultiplier = 1.04,
@@ -270,6 +322,7 @@ EcoPresets.GrowthShopItems = {
 			displayName = "Folding Chair",
 			rarity = "Uncommon",
 			role = "Steady",
+			source = "shop",
 			cost = 900,
 			stats = {
 				coinMultiplier = 1.08,
@@ -281,6 +334,7 @@ EcoPresets.GrowthShopItems = {
 			displayName = "Glass Cube Chair",
 			rarity = "Uncommon",
 			role = "Focus",
+			source = "shop",
 			cost = 1800,
 			stats = {
 				coinMultiplier = 1.12,
@@ -292,6 +346,7 @@ EcoPresets.GrowthShopItems = {
 			displayName = "Blue Club Chair",
 			rarity = "Rare",
 			role = "Boost",
+			source = "shop",
 			cost = 3600,
 			stats = {
 				coinMultiplier = 1.16,
@@ -303,6 +358,7 @@ EcoPresets.GrowthShopItems = {
 			displayName = "Pink Scallop Chair",
 			rarity = "Rare",
 			role = "Value",
+			source = "shop",
 			cost = 6800,
 			stats = {
 				coinMultiplier = 1.20,
@@ -314,6 +370,8 @@ EcoPresets.GrowthShopItems = {
 			displayName = "Crown Stick Throne",
 			rarity = "Epic",
 			role = "Lucky",
+			source = "shop",
+			bundleHint = "VIP Pass",
 			cost = 11000,
 			stats = {
 				coinMultiplier = 1.25,
@@ -325,6 +383,7 @@ EcoPresets.GrowthShopItems = {
 			displayName = "Heart Vanity Chair",
 			rarity = "Epic",
 			role = "Fortune",
+			source = "shop",
 			cost = 17000,
 			stats = {
 				coinMultiplier = 1.30,
@@ -336,6 +395,7 @@ EcoPresets.GrowthShopItems = {
 			displayName = "Creature Armchair",
 			rarity = "Legendary",
 			role = "Premium",
+			source = "shop",
 			cost = 26000,
 			stats = {
 				coinMultiplier = 1.36,
@@ -347,6 +407,7 @@ EcoPresets.GrowthShopItems = {
 			displayName = "Gothic Web Chair",
 			rarity = "Legendary",
 			role = "Perfect",
+			source = "shop",
 			cost = 38000,
 			stats = {
 				coinMultiplier = 1.43,
@@ -358,6 +419,8 @@ EcoPresets.GrowthShopItems = {
 			displayName = "Royal Chaise",
 			rarity = "Mythic",
 			role = "Apex",
+			source = "shop",
+			bundleHint = "Apex Bundle",
 			cost = 55000,
 			stats = {
 				coinMultiplier = 1.50,
@@ -941,6 +1004,74 @@ end
 function EcoPresets.GetShopItemDisplayName(category, itemId)
 	local item = EcoPresets.GetShopItem(category, itemId)
 	return (item and item.displayName) or itemId
+end
+
+function EcoPresets.GetItemSource(item)
+	if typeof(item) ~= "table" then
+		return "shop"
+	end
+	if typeof(item.source) == "string" and item.source ~= "" then
+		return item.source
+	end
+	return if (item.cost or 0) <= 0 then "starter" else "shop"
+end
+
+function EcoPresets.IsShopPurchasableItem(item): boolean
+	return typeof(item) == "table" and EcoPresets.GetItemSource(item) == "shop"
+end
+
+function EcoPresets.FormatTrackedGoal(category, itemId): string
+	local resolvedCategory = EcoPresets.ResolveShopCategory(category)
+	local item = EcoPresets.GetShopItem(resolvedCategory, itemId)
+	if not resolvedCategory or not item then
+		return ""
+	end
+	return `{resolvedCategory}:{item.id}`
+end
+
+function EcoPresets.ParseTrackedGoal(trackedGoal)
+	if typeof(trackedGoal) ~= "string" or trackedGoal == "" then
+		return nil, nil
+	end
+	local category, itemId = string.match(trackedGoal, "^([^:]+):(.+)$")
+	local resolvedCategory = EcoPresets.ResolveShopCategory(category)
+	if not resolvedCategory or not itemId then
+		return nil, nil
+	end
+	local item = EcoPresets.GetShopItem(resolvedCategory, itemId)
+	if not item then
+		return nil, nil
+	end
+	return resolvedCategory, item
+end
+
+function EcoPresets.CountOwnedInCategory(category, ownedMap): (number, number)
+	local resolvedCategory = EcoPresets.ResolveShopCategory(category)
+	local items = resolvedCategory and EcoPresets.GrowthShopItems[resolvedCategory] or {}
+	local ownedCount = 0
+	if typeof(ownedMap) == "table" then
+		for _, item in ipairs(items) do
+			if ownedMap[item.id] == true then
+				ownedCount += 1
+			end
+		end
+	end
+	return ownedCount, #items
+end
+
+function EcoPresets.GetCollectionCounts(ownedCoins, ownedDeskSetups, ownedChairs)
+	local coinOwned, coinTotal = EcoPresets.CountOwnedInCategory("coin", ownedCoins)
+	local deskOwned, deskTotal = EcoPresets.CountOwnedInCategory("desk", ownedDeskSetups)
+	local chairOwned, chairTotal = EcoPresets.CountOwnedInCategory("chair", ownedChairs)
+	return {
+		coin = { owned = coinOwned, total = coinTotal },
+		desk = { owned = deskOwned, total = deskTotal },
+		chair = { owned = chairOwned, total = chairTotal },
+		all = {
+			owned = coinOwned + deskOwned + chairOwned,
+			total = coinTotal + deskTotal + chairTotal,
+		},
+	}
 end
 
 function EcoPresets.BuildLoadoutBonuses(equippedCoin, equippedDeskSetup, equippedChair, gamePasses)

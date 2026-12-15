@@ -6,6 +6,7 @@ Flip A Coin 的任务索引。范围、证据和验收归任务契约。
 
 ## Commit Pending
 
+- [GOAL-003 · 收藏与成长](tasks/GOAL-003.md) · Gemini Neon · Phase 3 Owner 试玩通过、Phase 4 全切片独立 AI 终审收敛 `PASS`（`AC-1`–`AC-5` 全 `Pass`），待 Owner 提交锚定（子契约 [01](tasks/GOAL-003-01.md)–[03](tasks/GOAL-003-03.md) 同步 `commit_pending`）。
 - [TASK-002 · The Luck Update 版本规划与三个 GOAL 草案](tasks/TASK-002.md) · 仅文档，待 Owner 提交，不阻塞 Goal1。
 
 ## The Luck Update · GOAL 入口
@@ -16,7 +17,7 @@ Flip A Coin 的任务索引。范围、证据和验收归任务契约。
 |---|---|---|
 | 实现 Goal1 | [GOAL-001 · UI 与交互重建](tasks/GOAL-001.md) | accepted · 锚定 `85dc4d0`（2026-12-15） |
 | 实现 Goal2 | [GOAL-002 · 翻币与全桌反馈](tasks/GOAL-002.md) | accepted · 锚定 `b08cd5a`（2026-12-15） |
-| 实现 Goal3 | [GOAL-003 · 收藏与成长](tasks/GOAL-003.md) | idea · Goal2 已交接，待 Owner 启动 |
+| 实现 Goal3 | [GOAL-003 · 收藏与成长](tasks/GOAL-003.md) | commit_pending · Phase 3 试玩与 Phase 4 独立终审均已收敛 `PASS`，待提交锚定 |
 
 ## Ready
 

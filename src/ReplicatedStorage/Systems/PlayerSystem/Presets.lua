@@ -7,6 +7,259 @@ for _, level in PlayerLevel do
 	PlayerPresets.Levels[level.levelId] = level
 end
 
+PlayerPresets.RecordsDefaults = table.freeze({
+	bestSingleFlip = 0,
+	perfectFives = 0,
+	edgeStands = 0,
+	luckyRerolls = 0,
+})
+
+PlayerPresets.Achievements = table.freeze({
+	table.freeze({
+		id = "streak_3",
+		displayName = "Ember Ignited",
+		description = "Reach a 3-round winning streak",
+		metric = "bestStreak",
+		target = 3,
+		hidden = false,
+		rewardCoinId = "coin_ember",
+		titleId = "hot_hand",
+		titleName = "Hot Hand",
+		iconKey = "trophy",
+	}),
+	table.freeze({
+		id = "twin_coins",
+		displayName = "Double Toss",
+		description = "Unlock 2 Coins/Flip via Coin Spread Lv.1",
+		metric = "coinSpreadLevel",
+		target = 1,
+		hidden = false,
+		rewardCoinId = "coin_twin_crest",
+		titleId = "twin_tosser",
+		titleName = "Twin Tosser",
+		iconKey = "coinSpread",
+	}),
+	table.freeze({
+		id = "collector_5",
+		displayName = "Tavern Collector",
+		description = "Collect 5 different coins",
+		metric = "ownedCoinCount",
+		target = 5,
+		hidden = false,
+		rewardCoinId = nil,
+		titleId = "coin_collector",
+		titleName = "Coin Collector",
+		iconKey = "titleSeal",
+	}),
+	table.freeze({
+		id = "hidden_edge_stand",
+		displayName = "On the Edge",
+		description = "Land a rare Edge Stand during a flip",
+		hiddenHint = "A rare balance on the felt...",
+		metric = "edgeStands",
+		target = 1,
+		hidden = true,
+		rewardCoinId = nil,
+		titleId = "edge_walker",
+		titleName = "Edge Walker",
+		iconKey = "hiddenClue",
+	}),
+	table.freeze({
+		id = "hidden_perfect_five",
+		displayName = "Table Legend",
+		description = "Roll a 5/5 Perfect Five",
+		hiddenHint = "Five golden suns in one toss...",
+		metric = "perfectFives",
+		target = 1,
+		hidden = true,
+		rewardCoinId = nil,
+		titleId = "table_legend",
+		titleName = "Table Legend",
+		iconKey = "goalCrown",
+	}),
+})
+
+PlayerPresets.AchievementById = {}
+PlayerPresets.TitleById = {}
+for _, achievement in ipairs(PlayerPresets.Achievements) do
+	PlayerPresets.AchievementById[achievement.id] = achievement
+	if typeof(achievement.titleId) == "string" and achievement.titleId ~= "" then
+		PlayerPresets.TitleById[achievement.titleId] = table.freeze({
+			id = achievement.titleId,
+			displayName = achievement.titleName,
+			achievementId = achievement.id,
+		})
+	end
+end
+table.freeze(PlayerPresets.AchievementById)
+table.freeze(PlayerPresets.TitleById)
+
+function PlayerPresets.GetAchievementById(achievementId)
+	if typeof(achievementId) ~= "string" then
+		return nil
+	end
+	return PlayerPresets.AchievementById[achievementId]
+end
+
+function PlayerPresets.GetTitleConfig(titleId)
+	if typeof(titleId) ~= "string" or titleId == "" then
+		return nil
+	end
+	return PlayerPresets.TitleById[titleId]
+end
+
+function PlayerPresets.GetTitleDisplayName(titleId): string
+	local config = PlayerPresets.GetTitleConfig(titleId)
+	return if config then config.displayName else ""
+end
+
+function PlayerPresets.IsTitleUnlocked(titleId, achievements): boolean
+	local config = PlayerPresets.GetTitleConfig(titleId)
+	if not config or typeof(achievements) ~= "table" then
+		return false
+	end
+	return achievements[config.achievementId] == true
+end
+
+function PlayerPresets.NormalizeRecords(rawRecords)
+	local normalized = {}
+	local changed = typeof(rawRecords) ~= "table"
+	for key, defaultValue in pairs(PlayerPresets.RecordsDefaults) do
+		local value = if typeof(rawRecords) == "table" then rawRecords[key] else nil
+		if typeof(value) == "number" and value >= 0 and value < math.huge and value == value then
+			normalized[key] = math.floor(value)
+			if normalized[key] ~= value then
+				changed = true
+			end
+		else
+			normalized[key] = defaultValue
+			changed = true
+		end
+	end
+	if typeof(rawRecords) == "table" and not changed then
+		for key in pairs(rawRecords) do
+			if PlayerPresets.RecordsDefaults[key] == nil then
+				changed = true
+				break
+			end
+		end
+	end
+	return normalized, changed
+end
+
+function PlayerPresets.NormalizeAchievements(rawAchievements)
+	local normalized = {}
+	local changed = typeof(rawAchievements) ~= "table"
+	if typeof(rawAchievements) == "table" then
+		for achievementId, unlocked in pairs(rawAchievements) do
+			if PlayerPresets.AchievementById[achievementId] and unlocked == true then
+				normalized[achievementId] = true
+			else
+				changed = true
+			end
+		end
+	end
+	return normalized, changed
+end
+
+function PlayerPresets.GetAchievementProgress(achievement, snapshot): (number, number)
+	if typeof(achievement) ~= "table" then
+		return 0, 1
+	end
+	local target = math.max(achievement.target or 1, 1)
+	local rawValue = 0
+	if typeof(snapshot) == "table" then
+		local metric = achievement.metric
+		if metric == "bestStreak" then
+			rawValue = math.max(snapshot.bestStreak or 0, snapshot.currentStreak or 0)
+		elseif metric == "coinSpreadLevel" then
+			rawValue = snapshot.coinSpreadLevel or 0
+		elseif metric == "ownedCoinCount" then
+			rawValue = snapshot.ownedCoinCount or 0
+		elseif metric == "edgeStands" then
+			rawValue = math.max(snapshot.edgeStands or 0, if snapshot.eventEdgeStand then 1 else 0)
+		elseif metric == "perfectFives" then
+			rawValue = math.max(snapshot.perfectFives or 0, if snapshot.eventPerfectFive then 1 else 0)
+		end
+	end
+	return math.clamp(math.floor(rawValue), 0, target), target
+end
+
+-- Pure fixed-point achievement evaluator.
+-- Safely handles retroactive grants, simultaneous thresholds, and chained coin-count milestones without duplicates.
+function PlayerPresets.EvaluateAchievements(currentAchievements, currentOwnedCoins, snapshot, validCoinLookup)
+	local achievements = PlayerPresets.NormalizeAchievements(currentAchievements)
+	local ownedCoins = if typeof(currentOwnedCoins) == "table" then table.clone(currentOwnedCoins) else {}
+	local evalSnapshot = if typeof(snapshot) == "table" then table.clone(snapshot) else {}
+	local newlyUnlocked = {}
+	local newlyGrantedCoins = {}
+	local ownedChanged = false
+	local achievementsChanged = false
+
+	local function countOwnedCoins(): number
+		local total = 0
+		if typeof(validCoinLookup) == "table" then
+			for coinId in pairs(validCoinLookup) do
+				if ownedCoins[coinId] == true then
+					total += 1
+				end
+			end
+			return total
+		end
+		for _, isOwned in pairs(ownedCoins) do
+			if isOwned == true then
+				total += 1
+			end
+		end
+		return total
+	end
+
+	-- First ensure any already-unlocked achievement coin is present in ownedCoins (reconcile consistency without re-notifying).
+	for _, achievement in ipairs(PlayerPresets.Achievements) do
+		if
+			achievements[achievement.id] == true
+			and achievement.rewardCoinId
+			and ownedCoins[achievement.rewardCoinId] ~= true
+		then
+			ownedCoins[achievement.rewardCoinId] = true
+			ownedChanged = true
+		end
+	end
+
+	for _ = 1, #PlayerPresets.Achievements do
+		evalSnapshot.ownedCoinCount = countOwnedCoins()
+		local progressed = false
+		for _, achievement in ipairs(PlayerPresets.Achievements) do
+			if achievements[achievement.id] ~= true then
+				local current, target = PlayerPresets.GetAchievementProgress(achievement, evalSnapshot)
+				if current >= target then
+					achievements[achievement.id] = true
+					achievementsChanged = true
+					progressed = true
+					table.insert(newlyUnlocked, achievement)
+					if achievement.rewardCoinId and ownedCoins[achievement.rewardCoinId] ~= true then
+						ownedCoins[achievement.rewardCoinId] = true
+						ownedChanged = true
+						table.insert(newlyGrantedCoins, achievement.rewardCoinId)
+					end
+				end
+			end
+		end
+		if not progressed then
+			break
+		end
+	end
+
+	return {
+		achievements = achievements,
+		ownedCoins = ownedCoins,
+		newlyUnlocked = newlyUnlocked,
+		newlyGrantedCoins = newlyGrantedCoins,
+		achievementsChanged = achievementsChanged,
+		ownedChanged = ownedChanged,
+	}
+end
+
 PlayerPresets.FakeUserIds = {
 	4811108435,
 	4126619853,

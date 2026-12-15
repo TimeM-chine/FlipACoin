@@ -433,8 +433,7 @@ function attachHeadGui(fakeActor)
 		return
 	end
 
-	local template = StarterGui:FindFirstChild("Templates")
-		and StarterGui.Templates:FindFirstChild("onPlayerHead")
+	local template = StarterGui:FindFirstChild("Templates") and StarterGui.Templates:FindFirstChild("onPlayerHead")
 	if not template then
 		return
 	end
@@ -476,7 +475,10 @@ end
 
 function getHeadPoseMotor(model, motorName)
 	for _, descendant in ipairs(model:GetDescendants()) do
-		if descendant.Name == motorName and (descendant:IsA("Motor6D") or descendant.ClassName == "AnimationConstraint") then
+		if
+			descendant.Name == motorName
+			and (descendant:IsA("Motor6D") or descendant.ClassName == "AnimationConstraint")
+		then
 			return descendant
 		end
 	end
@@ -503,21 +505,28 @@ function getRandomFakeUserId()
 end
 
 function getRandomShopItemId(category)
+	local defaultId = if category == "coin"
+		then EcoPresets.LoadoutDefaults.equippedCoin
+		elseif category == "desk" then EcoPresets.LoadoutDefaults.equippedDeskSetup
+		elseif category == "chair" then EcoPresets.LoadoutDefaults.equippedChair
+		else nil
 	local items = EcoPresets.GrowthShopItems[category]
 	if typeof(items) ~= "table" or #items == 0 then
-		if category == "coin" then
-			return EcoPresets.LoadoutDefaults.equippedCoin
-		end
-		if category == "desk" then
-			return EcoPresets.LoadoutDefaults.equippedDeskSetup
-		end
-		if category == "chair" then
-			return EcoPresets.LoadoutDefaults.equippedChair
-		end
-		return nil
+		return defaultId
 	end
 
-	return items[math.random(1, #items)].id
+	local pool = {}
+	for _, item in ipairs(items) do
+		local source = EcoPresets.GetItemSource(item)
+		if source == "starter" or source == "shop" then
+			table.insert(pool, item)
+		end
+	end
+	if #pool == 0 then
+		return defaultId
+	end
+
+	return pool[math.random(1, #pool)].id
 end
 
 function updateLookGesture(fakeActor, now)

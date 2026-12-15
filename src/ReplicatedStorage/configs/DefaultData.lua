@@ -117,6 +117,15 @@ local DefaultData = {
 		flipsThisRun = 0,
 		headsThisRun = 0,
 	},
+	trackedGoal = "",
+	achievements = {},
+	equippedTitle = "",
+	records = {
+		bestSingleFlip = 0,
+		perfectFives = 0,
+		edgeStands = 0,
+		luckyRerolls = 0,
+	},
 	---- game pass ----
 	gamePasses = {},
 	processedReceipts = {},

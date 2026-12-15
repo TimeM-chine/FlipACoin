@@ -10,6 +10,7 @@ local ClientData = require(Replicated.Systems.ClientData)
 local Keys = require(Replicated.configs.Keys)
 local Textures = require(Replicated.configs.Textures)
 local EcoPresets = require(script.Parent.Presets)
+local PlayerPresets = require(Replicated.Systems.PlayerSystem.Presets)
 local Util = require(Replicated.modules.Util)
 
 local dataKey = Keys.DataKey
@@ -39,6 +40,7 @@ local uiController = require(UIRuntime:WaitForChild("uiController"))
 
 local CollectionWindow = WindowsFolder:WaitForChild("Collection")
 local CollectionHeader = CollectionWindow:WaitForChild("Header")
+local CollectionProgressValue = CollectionHeader:WaitForChild("ProgressPill"):WaitForChild("Value")
 local CollectionBalanceValue = CollectionHeader:WaitForChild("BalancePill"):WaitForChild("Value")
 local CollectionCloseButton = CollectionHeader:WaitForChild("CloseButton")
 local CollectionBody = CollectionWindow:WaitForChild("Body")
@@ -132,6 +134,50 @@ local function getOwnedItems(category: string)
 		return currentLoadoutState.ownedChairs or {}
 	end
 	return {}
+end
+
+local function getTrackedGoal(): string
+	local tracked = ClientData:GetOneData(dataKey.trackedGoal)
+	return if typeof(tracked) == "string" then tracked else ""
+end
+
+local function getAchievementProgressForItem(item): (number, number)
+	local achievement = item and PlayerPresets.GetAchievementById(item.achievementId)
+	if not achievement then
+		return 0, 1
+	end
+	local ownedCoins = getOwnedItems("coin")
+	local ownedCoinCount = EcoPresets.CountOwnedInCategory("coin", ownedCoins)
+	local rebirthTree = ClientData:GetOneData(dataKey.rebirthTree) or {}
+	local runData = ClientData:GetOneData(dataKey.runData) or {}
+	local records = PlayerPresets.NormalizeRecords(ClientData:GetOneData(dataKey.records))
+	return PlayerPresets.GetAchievementProgress(achievement, {
+		bestStreak = ClientData:GetOneData(dataKey.bestStreak) or 0,
+		currentStreak = runData.currentStreak or 0,
+		coinSpreadLevel = rebirthTree.polishedStart or 0,
+		ownedCoinCount = ownedCoinCount,
+		edgeStands = records.edgeStands or 0,
+		perfectFives = records.perfectFives or 0,
+	})
+end
+
+local function buildSourceCaption(item, isOwned: boolean): string
+	local source = EcoPresets.GetItemSource(item)
+	if source == "starter" then
+		return "Source: Starter Item"
+	end
+	if source == "achievement" then
+		if isOwned then
+			return "Source: Achievement (Unlocked)"
+		end
+		local cur, target = getAchievementProgressForItem(item)
+		return `Achievement: {item.unlockHint or "Complete milestone"} ({cur}/{target})`
+	end
+	local costText = `$ {Util.FormatNumber(item.cost or 0, true)}`
+	if typeof(item.bundleHint) == "string" and item.bundleHint ~= "" then
+		return `Source: Shop ({costText}) · Also in {item.bundleHint}`
+	end
+	return `Source: Shop ({costText})`
 end
 
 local function getEquippedItemId(category: string): string
@@ -340,6 +386,11 @@ local function executeCollectionPrimaryAction()
 		return
 	end
 
+	if not EcoPresets.IsShopPurchasableItem(item) then
+		updateCollectionPanel()
+		return
+	end
+
 	if getLiveCash() < item.cost then
 		updateCollectionPanel()
 		return
@@ -352,43 +403,123 @@ local function executeCollectionPrimaryAction()
 	})
 end
 
+local function executeTrackToggle()
+	if pendingAction ~= nil then
+		return
+	end
+	local target = displayedCollectionTarget
+	if not target then
+		return
+	end
+	local expectedCategory = target.category
+	local expectedItemId = target.itemId
+	local item = EcoPresets.GetShopItem(expectedCategory, expectedItemId)
+	if not item then
+		return
+	end
+	local owned = getOwnedItems(expectedCategory)
+	if owned[expectedItemId] == true then
+		updateCollectionPanel()
+		return
+	end
+
+	local formatted = EcoPresets.FormatTrackedGoal(expectedCategory, expectedItemId)
+	local isTracked = getTrackedGoal() == formatted
+	startPendingAction(expectedCategory, expectedItemId, "track")
+	if isTracked then
+		SystemMgr.systems.EcoSystem.Server:RequestSetTrackedGoal({
+			clear = true,
+		})
+	else
+		SystemMgr.systems.EcoSystem.Server:RequestSetTrackedGoal({
+			category = expectedCategory,
+			itemId = expectedItemId,
+		})
+	end
+end
+
 local function populateDetailContainer(container: Frame, item, ownedItems, equippedId: string)
 	local equippedSummaryText, totalBonusText = buildLoadoutSummaryStrings()
 	container.LoadoutBox.EquippedSummary.Text = equippedSummaryText
 	container.LoadoutBox.TotalBonus.Text = totalBonusText
+	local trackButton = container:FindFirstChild("TrackButton")
 
 	if not item then
 		container.Icon.Image = ""
 		container.ItemTitle.Text = "No Item Selected"
 		container.ItemMeta.Text = "Try switching filter or category"
+		container.CompareBox.Caption.Text = "Compared to Equipped"
 		container.CompareBox.DeltaText.Text = "No items match this filter."
 		container.CompareBox.DeltaText.TextColor3 = COLOR_TEXT_MUTED
+		container.ActionButton.AnchorPoint = Vector2.new(0.5, 1)
+		container.ActionButton.Position = UDim2.new(0.5, 0, 1, 0)
+		container.ActionButton.Size = UDim2.new(1, 0, 0, 48)
+		if trackButton and trackButton:IsA("TextButton") then
+			trackButton.Visible = false
+		end
 		setButtonStyle(container.ActionButton, "Unavailable", false, COLOR_DISABLED, COLOR_TEXT_MUTED)
 		return
 	end
 
+	local key = getCardKey(selectedCategory, item.id)
+	local isOwned = ownedItems[item.id] == true
+	local isEquipped = equippedId == item.id
+	local source = EcoPresets.GetItemSource(item)
+	local sourceLabel = if source == "achievement"
+		then "Achievement"
+		elseif source == "starter" then "Starter"
+		elseif typeof(item.bundleHint) == "string" and item.bundleHint ~= "" then `Shop / {item.bundleHint}`
+		else "Shop"
+
 	container.Icon.Image = Textures.GetFlipACoinItemIcon(selectedCategory, item.id)
 	container.ItemTitle.Text = item.displayName
-	container.ItemMeta.Text = `{item.rarity}  |  {item.role}`
+	container.ItemMeta.Text = `{item.rarity}  |  {sourceLabel}`
 	container.ItemMeta.TextColor3 = getRarityColor(item.rarity)
+	container.CompareBox.Caption.Text = buildSourceCaption(item, isOwned)
 
 	local deltaText, deltaColor = buildComparisonText(selectedCategory, item)
 	container.CompareBox.DeltaText.Text = deltaText
 	container.CompareBox.DeltaText.TextColor3 = deltaColor
 
-	local key = getCardKey(selectedCategory, item.id)
-	local isOwned = ownedItems[item.id] == true
-	local isEquipped = equippedId == item.id
+	if trackButton and trackButton:IsA("TextButton") then
+		if isOwned then
+			trackButton.Visible = false
+			container.ActionButton.AnchorPoint = Vector2.new(0.5, 1)
+			container.ActionButton.Position = UDim2.new(0.5, 0, 1, 0)
+			container.ActionButton.Size = UDim2.new(1, 0, 0, 48)
+		else
+			trackButton.Visible = true
+			container.ActionButton.AnchorPoint = Vector2.new(0, 1)
+			container.ActionButton.Position = UDim2.new(0, 0, 1, 0)
+			container.ActionButton.Size = UDim2.new(0.64, -4, 0, 48)
+			local isTracked = getTrackedGoal() == EcoPresets.FormatTrackedGoal(selectedCategory, item.id)
+			if pendingAction ~= nil and pendingAction.key == key and pendingAction.action == "track" then
+				setButtonStyle(trackButton, "...", false, COLOR_DISABLED, COLOR_TEXT_MUTED)
+			elseif isTracked then
+				setButtonStyle(trackButton, "Tracked ✓", true, COLOR_CYAN, COLOR_TEXT_CREAM)
+			else
+				setButtonStyle(trackButton, "Track", true, COLOR_BG_INSET, COLOR_TEXT_INK)
+			end
+		end
+	end
 
-	if pendingAction ~= nil and pendingAction.key == key then
+	if pendingAction ~= nil and pendingAction.key == key and pendingAction.action ~= "track" then
 		setButtonStyle(container.ActionButton, "Working...", false, COLOR_DISABLED, COLOR_TEXT_MUTED)
 	elseif isEquipped then
 		setButtonStyle(container.ActionButton, "Equipped", false, COLOR_EQUIPPED, COLOR_TEXT_CREAM)
 	elseif isOwned then
 		setButtonStyle(container.ActionButton, "Equip", true, COLOR_CYAN, COLOR_TEXT_CREAM)
+	elseif not EcoPresets.IsShopPurchasableItem(item) then
+		local cur, target = getAchievementProgressForItem(item)
+		setButtonStyle(container.ActionButton, `Locked ({cur}/{target})`, false, COLOR_DISABLED, COLOR_TEXT_MUTED)
 	elseif getLiveCash() >= item.cost then
-		local priceText = if item.cost == 0 then "Claim Free" else `Buy  $ {Util.FormatNumber(item.cost, true)}`
-		setButtonStyle(container.ActionButton, priceText, true, COLOR_GOLD, COLOR_TEXT_INK)
+		setButtonStyle(
+			container.ActionButton,
+			`Buy  $ {Util.FormatNumber(item.cost, true)}`,
+			true,
+			COLOR_GOLD,
+			COLOR_TEXT_INK
+		)
 	else
 		setButtonStyle(
 			container.ActionButton,
@@ -459,6 +590,7 @@ end
 
 local function refreshCollectionCardStates(items, selectedItem, ownedItems, equippedId: string)
 	local liveCash = getLiveCash()
+	local trackedGoal = getTrackedGoal()
 	for _, item in ipairs(items) do
 		local key = getCardKey(selectedCategory, item.id)
 		local card = generatedCollectionCards[key]
@@ -468,11 +600,13 @@ local function refreshCollectionCardStates(items, selectedItem, ownedItems, equi
 		local isOwned = ownedItems[item.id] == true
 		local isEquipped = equippedId == item.id
 		local isSelected = selectedItem ~= nil and selectedItem.id == item.id
+		local isTracked = not isOwned and trackedGoal == EcoPresets.FormatTrackedGoal(selectedCategory, item.id)
+		local source = EcoPresets.GetItemSource(item)
 
 		local stroke = card:FindFirstChild("SelectionStroke")
 		if stroke and stroke:IsA("UIStroke") then
-			stroke.Color = if isSelected then COLOR_BORDER_GOLD else COLOR_BORDER_SOFT
-			stroke.Transparency = if isSelected then 0 else 0.25
+			stroke.Color = if isSelected then COLOR_BORDER_GOLD elseif isTracked then COLOR_CYAN else COLOR_BORDER_SOFT
+			stroke.Transparency = if isSelected or isTracked then 0 else 0.25
 		end
 
 		if isEquipped then
@@ -487,10 +621,17 @@ local function refreshCollectionCardStates(items, selectedItem, ownedItems, equi
 			card.PriceLabel.Text = "Equip"
 			card.PriceLabel.BackgroundColor3 = Color3.fromRGB(48, 126, 184)
 			card.PriceLabel.TextColor3 = COLOR_TEXT_CREAM
+		elseif source == "achievement" then
+			local cur, target = getAchievementProgressForItem(item)
+			card.StatusBadge.Text = if isTracked then "TRACKED" else "ACHIEVE"
+			card.StatusBadge.TextColor3 = if isTracked then COLOR_CYAN else Color3.fromRGB(186, 108, 22)
+			card.PriceLabel.Text = `{cur}/{target}`
+			card.PriceLabel.BackgroundColor3 = Color3.fromRGB(132, 74, 28)
+			card.PriceLabel.TextColor3 = Color3.fromRGB(255, 228, 154)
 		else
-			card.StatusBadge.Text = item.rarity
-			card.StatusBadge.TextColor3 = getRarityColor(item.rarity)
-			local priceText = if item.cost == 0 then "Free" else `$ {Util.FormatNumber(item.cost, true)}`
+			card.StatusBadge.Text = if isTracked then "TRACKED" else item.rarity
+			card.StatusBadge.TextColor3 = if isTracked then COLOR_CYAN else getRarityColor(item.rarity)
+			local priceText = `$ {Util.FormatNumber(item.cost or 0, true)}`
 			card.PriceLabel.Text = priceText
 			card.PriceLabel.BackgroundColor3 = if liveCash >= item.cost
 				then Color3.fromRGB(98, 56, 24)
@@ -565,6 +706,13 @@ updateCollectionPanel = function(preferredGamepadFocus: GuiObject?)
 	applyCollectionResponsiveMode()
 	CollectionWindow:SetAttribute("GrowthCategory", selectedCategory)
 	CollectionBalanceValue.Text = `$ {Util.FormatNumber(getLiveCash(), true)}`
+	local ownedInCategory, totalInCategory =
+		EcoPresets.CountOwnedInCategory(selectedCategory, getOwnedItems(selectedCategory))
+	local categoryPlural = if selectedCategory == "coin"
+		then "Coins"
+		elseif selectedCategory == "desk" then "Desks"
+		else "Chairs"
+	CollectionProgressValue.Text = `{ownedInCategory} / {totalInCategory} {categoryPlural}`
 
 	styleTabButton(CategoryTabs.CoinTab, selectedCategory == "coin", COLOR_GOLD)
 	styleTabButton(CategoryTabs.DeskTab, selectedCategory == "desk", COLOR_GOLD)
@@ -829,9 +977,17 @@ local function bindButtons()
 		uiController.CloseWindow("Windows.Boosts")
 	end)
 
-	-- Bind static primary action buttons once to preserve click debounce across refreshes.
+	-- Bind static primary action & track buttons once to preserve click debounce across refreshes.
 	uiController.BindButton(CollectionDetailPane.ActionButton, executeCollectionPrimaryAction)
 	uiController.BindButton(CollectionDetailOverlay.ActionButton, executeCollectionPrimaryAction)
+	local paneTrackBtn = CollectionDetailPane:FindFirstChild("TrackButton")
+	if paneTrackBtn and paneTrackBtn:IsA("TextButton") then
+		uiController.BindButton(paneTrackBtn, executeTrackToggle)
+	end
+	local overlayTrackBtn = CollectionDetailOverlay:FindFirstChild("TrackButton")
+	if overlayTrackBtn and overlayTrackBtn:IsA("TextButton") then
+		uiController.BindButton(overlayTrackBtn, executeTrackToggle)
+	end
 	uiController.BindButton(BoostsPreview.BuyButton, function()
 		if displayedBoostItem then
 			promptBoostPurchase(displayedBoostItem)
@@ -969,7 +1125,19 @@ function EcoUi.Init()
 
 	bindButtons()
 	bindViewportResize()
-	ClientData:ObserveKeys({ dataKey.wins }, function()
+	ClientData:ObserveKeys({
+		dataKey.wins,
+		dataKey.trackedGoal,
+		dataKey.achievements,
+		dataKey.bestStreak,
+		dataKey.rebirthTree,
+		dataKey.ownedCoins,
+		dataKey.ownedDeskSetups,
+		dataKey.ownedChairs,
+	}, function()
+		if pendingAction ~= nil and pendingAction.action == "track" then
+			pendingAction = nil
+		end
 		if initialized and CollectionWindow.Visible then
 			updateCollectionPanel()
 		end
