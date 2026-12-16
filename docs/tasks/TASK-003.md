@@ -1,6 +1,6 @@
 # TASK-003 · UI 排版字号修复、LoadingScreen 重构、金币同步去闪烁与开发指令替换 QA
 
-- Status: commit_pending
+- Status: accepted
 - Priority: P1
 - Source: user
 - Owner / Session: Antigravity，2026-12-16
@@ -131,12 +131,12 @@ Studio Place（`132442104506631`）自有实例变更（Git 不保存，已落�
 
 ## Handoff / Next
 
-- 待 Owner 试玩确认并提交 Git 后，记录提交锚点将 `TASK-003` 转为 `accepted`。
+- None.
 
 ## Review / Acceptance
 
-- AcceptedBy: 待 Owner 试玩确认并提交（独立 AI 高风险审查 `APPROVED`）
-- AcceptedCommit: 待提交
-- AcceptanceDisposition: commit_pending
+- AcceptedBy: Owner（2026-12-17）+ 独立高风险 AI 审查（`APPROVED`）
+- AcceptedCommit: a628816f9656120e2e9a9b28e693e8782714a159
+- AcceptanceDisposition: accepted
 - Owner-Deferred Items: None
-- Evidence: 独立高风险审查代理（`91003a7a-ba76-43ce-b9af-34b39d150cf1`）首轮发现 1 P1 + 2 P2，修复后复核 `APPROVED`；StyLua / Selene / `framework-check` / `git diff --check` / 四档设备模拟器与截图 / 单客户端 Play 冒烟全绿。
+- Evidence: 独立高风险审查代理（`91003a7a-ba76-43ce-b9af-34b39d150cf1`）二轮复核 `APPROVED` + Owner 复核精简收尾（单一 `flipCashMask`、单 `RenderStepped`、清理空回调与不可达分支）；StyLua / Selene / `framework-check` / `git diff --check` / 四档设备模拟器与截图 / 单客户端 Play 冒烟全绿。

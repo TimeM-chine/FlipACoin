@@ -6,7 +6,6 @@ Flip A Coin 的任务索引。范围、证据和验收归任务契约。
 
 ## Commit Pending
 
-- [TASK-003 · UI 排版字号修复、LoadingScreen 重构、金币同步去闪烁与开发指令替换 QA](tasks/TASK-003.md) · Antigravity · 全部 7 项实现、四档设备核验、单客户端 Play 冒烟与独立高风险 AI 审查（`APPROVED`）均已通过，待 Owner 试玩确认并提交。
 - [TASK-002 · The Luck Update 版本规划与三个 GOAL 草案](tasks/TASK-002.md) · 仅文档，待 Owner 提交，不阻塞 Goal1。
 
 ## The Luck Update · GOAL 入口
@@ -37,6 +36,7 @@ None.
 
 ## Accepted
 
+- [TASK-003 · UI 排版字号修复、LoadingScreen 重构、金币同步去闪烁与开发指令替换 QA](tasks/TASK-003.md) · Antigravity · 已完成顶部提示与引导避让、清除全部 135 个 `UITextSizeConstraint` 回归 Rule 26、修复引导 Ripple 正圆居中、暖金酒馆 `LoadingScreen` 重构与无阻塞自动入座衔接、单一 `flipCashMask` 与 `deferClientSync` 根治翻币闪绿/剧透、移除 `TestSystem`/`StudioQA` 并上线服务端 `TextChatCommand` 开发指令、重设计 `Rebirth` 左栏；四档设备模拟器核验、单客户端 Play 冒烟、独立高风险 AI 审查与 Owner 复核收尾全部通过（2026-12-17，提交锚点 `a628816`）。
 - [GOAL-003 · 收藏与成长](tasks/GOAL-003.md) · Gemini Neon · 已完成双面成就硬币 `coin_ember` / `coin_twin_crest` 与 9 枚自绘图标上传接入 `Textures.lua`、4 项持久字段与幂等成就/追溯/称号/纪录引擎、Collection 收集度与 GoalBar 追踪/每日切换、可选 `Windows.Profile`、0 污染 Auto 摘要（含在途与速停速启双时序隔离）与跨日 0 进度展示、Owner 真实 DataStore 往返验证、Phase 3 试玩确认与 Phase 4 全切片独立审查收敛（2026-12-16，提交锚点 `2f7d43b`；子契约 [01](tasks/GOAL-003-01.md)–[03](tasks/GOAL-003-03.md) 同步 `accepted`）。
 
 - [GOAL-002 · 翻币与全桌反馈](tasks/GOAL-002.md) · Gemini Neon · 已完成 1–5 枚无重叠交错扇形落点、Lucky Coin 重掷弹跳与 Edge Stand 平衡表现、低眩光分档 3D VFX 与 18 项分层/上升音阶音效、Perfect Five / Table Bonus 准确归属与连发 `(x N)` 叠字重放、连胜 HUD 升温与下一节点提示、3 项审计资源 ID 核验、Phase 3 试玩验收与 Phase 4 独立审查收敛（2026-12-15，提交锚点 `b08cd5a`；子契约 [01](tasks/GOAL-002-01.md)–[03](tasks/GOAL-002-03.md) 同步 `accepted`）。
