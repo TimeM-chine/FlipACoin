@@ -4,12 +4,15 @@ local Textures = require(Replicated:WaitForChild("configs"):WaitForChild("Textur
 
 local config = {}
 
-config.SkipUnlockProgress = 0.5
-config.MinimumDuration = 5
-config.MaximumDuration = 10
+config.SkipUnlockProgress = 0.4
+config.SkipUnlockSeconds = 1.2
+config.MinimumDuration = 1.6
+config.SeatWaitGraceSeconds = 3.5
+config.MaximumDuration = 7.5
 config.LoadingScreenImages = {
-	"rbxassetid://87703843792466",
-	"rbxassetid://5587865193",
+	Textures.UI.flip,
+	Textures.UI.decorPedestalGlow,
+	Textures.UI.decorVignette,
 }
 
 config.ImageAssets = {}
@@ -17,7 +20,7 @@ config.ImageAssets = {}
 local seenAssets = {}
 
 local function addImageAsset(assetId)
-	if assetId == nil or assetId == "" or seenAssets[assetId] then
+	if typeof(assetId) ~= "string" or assetId == "" or seenAssets[assetId] then
 		return
 	end
 
@@ -25,31 +28,35 @@ local function addImageAsset(assetId)
 	table.insert(config.ImageAssets, assetId)
 end
 
-for _, assetId in config.LoadingScreenImages do
+for _, assetId in ipairs(config.LoadingScreenImages) do
 	addImageAsset(assetId)
 end
 
-for _, fallbackConfig in Textures.FlipACoinItems.fallback do
+for _, assetId in pairs(Textures.UI) do
+	addImageAsset(assetId)
+end
+
+for _, fallbackConfig in pairs(Textures.FlipACoinItems.fallback) do
 	addImageAsset(fallbackConfig.icon)
 end
 
-for _, categoryConfig in Textures.FlipACoinItems.coin do
+for _, categoryConfig in pairs(Textures.FlipACoinItems.coin) do
 	addImageAsset(categoryConfig.icon)
 end
 
-for _, categoryConfig in Textures.FlipACoinItems.desk do
+for _, categoryConfig in pairs(Textures.FlipACoinItems.desk) do
 	addImageAsset(categoryConfig.icon)
 end
 
-for _, categoryConfig in Textures.FlipACoinItems.chair do
+for _, categoryConfig in pairs(Textures.FlipACoinItems.chair) do
 	addImageAsset(categoryConfig.icon)
 end
 
-for _, categoryConfig in Textures.FlipACoinItems.product do
+for _, categoryConfig in pairs(Textures.FlipACoinItems.product) do
 	addImageAsset(categoryConfig.icon)
 end
 
-for _, categoryConfig in Textures.FlipACoinItems.gamePass do
+for _, categoryConfig in pairs(Textures.FlipACoinItems.gamePass) do
 	addImageAsset(categoryConfig.icon)
 end
 

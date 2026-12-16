@@ -2,7 +2,6 @@
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local Replicated = game:GetService("ReplicatedStorage")
-local RunService = game:GetService("RunService")
 local StarterGui = game:GetService("StarterGui")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
@@ -23,8 +22,7 @@ local DrawerHost = TopNav:WaitForChild("DrawerHost")
 local MoreDrawer = DrawerHost:WaitForChild("MoreDrawer")
 
 local NARROW_NAV_WIDTH = 1120
-local COLLAPSIBLE_NAV_BUTTONS = { "ProfileButton", "BoostsButton", "SettingsButton", "StudioQAButton" }
-local IsStudio = RunService:IsStudio()
+local COLLAPSIBLE_NAV_BUTTONS = { "ProfileButton", "BoostsButton", "SettingsButton" }
 local isNarrowNavMode = false
 
 -- Keep authoritative roots active and legacy Main disabled
@@ -81,10 +79,12 @@ local function applyResponsiveScales(viewport: Vector2)
 		end
 		local guide = overlay:FindFirstChild("GuidePrompt")
 		if guide and guide:IsA("GuiObject") then
-			guide.Position = UDim2.new(0.44, 0, 1, -math.round(132 * hudScale))
+			guide.Position = UDim2.new(0.44, 0, 1, -math.round(162 * hudScale))
 		end
 	end
-	if notifBox then
+	if notifBox and notifBox:IsA("GuiObject") then
+		notifBox.AnchorPoint = Vector2.new(0.5, 0)
+		notifBox.Position = UDim2.new(0.5, 0, 0, 10 + math.round(54 * hudScale))
 		table.insert(hudTargets, notifBox)
 	end
 
@@ -139,11 +139,8 @@ local function applyTopNavResponsiveLayout()
 			if btn and btn:IsA("GuiObject") then
 				btn.Parent = MoreDrawer
 				btn.Size = UDim2.new(1, 0, 0, 38)
-				local show = if btnName == "StudioQAButton" then IsStudio else true
-				btn.Visible = show
-				if show then
-					visibleDrawerCount += 1
-				end
+				btn.Visible = true
+				visibleDrawerCount += 1
 			end
 		end
 		MoreDrawer.Size = UDim2.new(0, 156, 0, 16 + visibleDrawerCount * 44)
@@ -156,9 +153,8 @@ local function applyTopNavResponsiveLayout()
 			ProfileButton = 90,
 			BoostsButton = 92,
 			SettingsButton = 98,
-			StudioQAButton = 68,
 		}
-		TopNav.Size = UDim2.new(0, if IsStudio then 598 else 522, 0, 44)
+		TopNav.Size = UDim2.new(0, 522, 0, 44)
 		if collectionBtn and collectionBtn:IsA("GuiObject") then
 			collectionBtn.Size = UDim2.new(0, widths.CollectionButton, 0, 42)
 		end
@@ -170,7 +166,7 @@ local function applyTopNavResponsiveLayout()
 			if btn and btn:IsA("GuiObject") then
 				btn.Parent = TopNav
 				btn.Size = UDim2.new(0, widths[btnName] or 96, 0, 42)
-				btn.Visible = if btnName == "StudioQAButton" then IsStudio else true
+				btn.Visible = true
 			end
 		end
 	end

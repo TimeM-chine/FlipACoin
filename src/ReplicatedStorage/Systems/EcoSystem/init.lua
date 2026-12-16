@@ -169,9 +169,7 @@ end
 local function processReceiptLocked(receiptInfo)
 	local handler = productFunctions[receiptInfo.ProductId]
 	if not handler then
-		warn(
-			`[EcoSystem] Missing product handler for product {receiptInfo.ProductId}; keeping receipt pending.`
-		)
+		warn(`[EcoSystem] Missing product handler for product {receiptInfo.ProductId}; keeping receipt pending.`)
 		return receiptDecision(false)
 	end
 
@@ -208,9 +206,7 @@ local function processReceiptLocked(receiptInfo)
 
 	local grantSuccess, grantResult = pcall(handler, receiptInfo, player)
 	if not grantSuccess or not grantResult then
-		warn(
-			`[EcoSystem] Error processing product {receiptInfo.ProductId} for {player.Name}: {tostring(grantResult)}`
-		)
+		warn(`[EcoSystem] Error processing product {receiptInfo.ProductId} for {player.Name}: {tostring(grantResult)}`)
 		return receiptDecision(false)
 	end
 
@@ -219,7 +215,9 @@ local function processReceiptLocked(receiptInfo)
 	local recorded, recordErr = playerIns:SetOneData(dataKey.processedReceipts, nextReceipts)
 	if not recorded then
 		warn(
-			`[EcoSystem] Failed to record processedReceipts for {receiptInfo.PlayerId}:{receiptInfo.ProductId}:{purchaseId}: {tostring(recordErr)}`
+			`[EcoSystem] Failed to record processedReceipts for {receiptInfo.PlayerId}:{receiptInfo.ProductId}:{purchaseId}: {tostring(
+				recordErr
+			)}`
 		)
 		return receiptDecision(false)
 	end
@@ -616,22 +614,29 @@ function EcoSystem:PlayerRemoving(sender, player)
 	trackedGoalRateLimits[player.UserId] = nil
 end
 
-function EcoSystem:AddResource(sender, player, args: { resourceType: string, count: number, reason: string? })
+function EcoSystem:AddResource(
+	sender,
+	player,
+	args: { resourceType: string, count: number, reason: string?, deferClientSync: boolean? }
+)
 	if not IsServer then
-		return
+		return false, nil
 	end
 	if sender ~= SENDER or not Util.IsPlayerActive(player) then
-		return
+		return false, nil
 	end
 
 	local resourceType = args.resourceType
 	local count = args.count
 	local playerIns = PlayerServerClass.GetIns(player)
 	if not playerIns then
-		return
+		return false, nil
 	end
 
-	playerIns:AddOneData(resourceType, count)
+	local applied = playerIns:AddOneData(resourceType, count)
+	if not applied then
+		return false, nil
+	end
 	if resourceType == "wins" then
 		SystemMgr.systems.PlayerSystem:UpdateLeaderStats(player)
 		SystemMgr.systems.PlayerSystem:UpdatePlayerHeadGui(player)
@@ -640,11 +645,15 @@ function EcoSystem:AddResource(sender, player, args: { resourceType: string, cou
 	local total = playerIns:GetOneData(resourceType)
 	AnalyticsQueue.QueueResourceChange(player, count, total or 0, args.reason or "unknown", nil, resourceType)
 
-	self.Client:ResourceUpdated(player, {
-		resourceType = resourceType,
-		total = total,
-		count = count,
-	})
+	if args.deferClientSync ~= true then
+		self.Client:ResourceUpdated(player, {
+			resourceType = resourceType,
+			total = total,
+			count = count,
+		})
+	end
+
+	return true, total
 end
 
 function EcoSystem:ResourceUpdated(sender, player, args)
@@ -805,6 +814,7 @@ function EcoSystem:RequestShopPurchase(sender, player, args)
 			resourceType = dataKey.wins,
 			count = -item.cost,
 			reason = "shop",
+			deferClientSync = true,
 		})
 		ownedItems[item.id] = true
 		playerIns:SetOneData(ownedKey, ownedItems)
@@ -1124,7 +1134,11 @@ function EcoSystem:GrantPotionProduct(sender, player, args)
 	return granted
 end
 
-function EcoSystem:GiveItem(sender, player, args: { itemType: string, count: number, name: string?, itemName: string?, reason: string? })
+function EcoSystem:GiveItem(
+	sender,
+	player,
+	args: { itemType: string, count: number, name: string?, itemName: string?, reason: string? }
+)
 	if not IsServer then
 		return
 	end
@@ -1165,7 +1179,12 @@ end
 function EcoSystem:RedeemCode(sender, player, args)
 	if IsServer then
 		local requestingPlayer = Util.ResolveRequestingPlayer(sender, player)
-		if not requestingPlayer or not Util.IsPlayerActive(requestingPlayer) or type(args) ~= "table" or type(args.code) ~= "string" then
+		if
+			not requestingPlayer
+			or not Util.IsPlayerActive(requestingPlayer)
+			or type(args) ~= "table"
+			or type(args.code) ~= "string"
+		then
 			return
 		end
 		player = requestingPlayer

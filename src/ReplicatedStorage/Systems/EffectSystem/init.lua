@@ -59,7 +59,6 @@ local EffectSystem = {
 		"CancelSeatVisual",
 		"PlayTableBonusCelebration",
 		"RefreshPersistentSeatCoins",
-		"GetQaActiveCoinCount",
 	},
 	RemoteMethods = {
 		ClientToServer = {
@@ -3173,25 +3172,6 @@ function clearCoinVisual(seatId)
 	else
 		setCoinObjectEnabled(visual.coin, visual.shadow, false)
 	end
-end
-
-function EffectSystem:GetQaActiveCoinCount()
-	if IsServer or not RunService:IsStudio() then
-		return 0
-	end
-
-	local count = 0
-	for _, visual in pairs(activeCoinFlipVisuals) do
-		if visual.coin and visual.coin.Parent then
-			count += 1
-		end
-		for _, transientVisual in ipairs(visual.transientCoinVisuals or {}) do
-			if transientVisual.coin and transientVisual.coin.Parent then
-				count += 1
-			end
-		end
-	end
-	return count
 end
 
 return EffectSystem

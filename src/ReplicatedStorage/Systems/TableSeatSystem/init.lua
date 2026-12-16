@@ -271,7 +271,9 @@ local function applyDynamicSeatLayout(self)
 			local homeCFrame = seatRecord.homeCFrame or seatRecord.seat.CFrame
 			local direction = getPlanarDirection(homeCFrame.Position, surfaceCenter, tableNormal)
 			if direction then
-				totalRadius += (homeCFrame.Position - surfaceCenter - tableNormal * (homeCFrame.Position - surfaceCenter):Dot(tableNormal)).Magnitude
+				totalRadius += (homeCFrame.Position - surfaceCenter - tableNormal * (
+					homeCFrame.Position - surfaceCenter
+				):Dot(tableNormal)).Magnitude
 				radiusCount += 1
 				firstDirection = firstDirection or direction
 			end
@@ -282,7 +284,8 @@ local function applyDynamicSeatLayout(self)
 		firstDirection = firstDirection or Vector3.xAxis
 
 		for index, seatKey in ipairs(activeSeatKeys) do
-			local direction = rotateAroundNormal(firstDirection, tableNormal, ((index - 1) / #activeSeatKeys) * math.pi * 2)
+			local direction =
+				rotateAroundNormal(firstDirection, tableNormal, ((index - 1) / #activeSeatKeys) * math.pi * 2)
 			local position = surfaceCenter + direction * radius + tableNormal * seatHeight
 			local targetCFrame = CFrame.lookAt(position, surfaceCenter, tableNormal)
 			layoutTargets[seatKey] = targetCFrame
@@ -688,7 +691,8 @@ function TableSeatSystem:_EnsureSeatCatalog()
 						return
 					end
 					if isRealPlayer(seatedPlayer) and seatedPlayer:IsDescendantOf(Players) then
-						local seatedHumanoid = seatedPlayer.Character and seatedPlayer.Character:FindFirstChildOfClass("Humanoid")
+						local seatedHumanoid = seatedPlayer.Character
+							and seatedPlayer.Character:FindFirstChildOfClass("Humanoid")
 						if seatedHumanoid and seatedHumanoid.Health > 0 then
 							task.defer(function()
 								self:_QueueAutoSeat(seatedPlayer)
@@ -836,7 +840,11 @@ function TableSeatSystem:_QueueAutoSeat(player)
 			seatKey = self:_FindOpenSeatKey(player)
 		end
 
-		if isHumanoidReadyToSit(player, character, humanoid) and seatKey and isPlayerActuallySeated(seatKey, humanoid) then
+		if
+			isHumanoidReadyToSit(player, character, humanoid)
+			and seatKey
+			and isPlayerActuallySeated(seatKey, humanoid)
+		then
 			clearWaitingForSeat()
 			return true
 		end
@@ -1269,11 +1277,15 @@ function TableSeatSystem:PlayerAdded(sender, player, args)
 		self.Client:SeatStateChanged(player, seatState)
 		syncCoinFlipSeatState(self, player, seatState)
 	else
-		self._localSeatState = self._localSeatState or {
-			occupiedSeats = {},
-			tablePlayerUserIds = {},
-			isSpectating = true,
-		}
+		self._localSeatState = self._localSeatState
+			or {
+				occupiedSeats = {},
+				tablePlayerUserIds = {},
+				isSpectating = true,
+			}
+		if Players.LocalPlayer and Players.LocalPlayer:GetAttribute("TableSeatedReady") == nil then
+			Players.LocalPlayer:SetAttribute("TableSeatedReady", self._localSeatState.mySeatId ~= nil)
+		end
 		refreshLocalPromptVisibility(self)
 
 		local uiLoaded = false
@@ -1455,6 +1467,9 @@ function TableSeatSystem:SeatStateChanged(sender, player, args)
 		tablePlayerUserIds = {},
 		isSpectating = true,
 	}
+	if Players.LocalPlayer then
+		Players.LocalPlayer:SetAttribute("TableSeatedReady", self._localSeatState.mySeatId ~= nil)
+	end
 	refreshLocalPromptVisibility(self)
 end
 

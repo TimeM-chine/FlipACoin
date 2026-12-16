@@ -6,6 +6,7 @@ Flip A Coin 的任务索引。范围、证据和验收归任务契约。
 
 ## Commit Pending
 
+- [TASK-003 · UI 排版字号修复、LoadingScreen 重构、金币同步去闪烁与开发指令替换 QA](tasks/TASK-003.md) · Antigravity · 全部 7 项实现、四档设备核验、单客户端 Play 冒烟与独立高风险 AI 审查（`APPROVED`）均已通过，待 Owner 试玩确认并提交。
 - [TASK-002 · The Luck Update 版本规划与三个 GOAL 草案](tasks/TASK-002.md) · 仅文档，待 Owner 提交，不阻塞 Goal1。
 
 ## The Luck Update · GOAL 入口

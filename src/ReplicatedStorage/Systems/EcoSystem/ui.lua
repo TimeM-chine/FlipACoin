@@ -93,7 +93,9 @@ local boostsNavButton = nil
 local viewportConn = nil
 
 local function getLiveCash(): number
-	return ClientData:GetOneData(dataKey.wins) or 0
+	local rawCash = ClientData:GetOneData(dataKey.wins) or 0
+	local mask = ClientData:GetOneData("flipCashMask") or 0
+	return math.max(0, rawCash - mask)
 end
 
 local function getCardKey(category: string, itemId: string): string
@@ -1127,6 +1129,7 @@ function EcoUi.Init()
 	bindViewportResize()
 	ClientData:ObserveKeys({
 		dataKey.wins,
+		"flipCashMask",
 		dataKey.trackedGoal,
 		dataKey.achievements,
 		dataKey.bestStreak,

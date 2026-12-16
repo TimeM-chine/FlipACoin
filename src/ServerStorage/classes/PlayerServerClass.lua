@@ -31,12 +31,6 @@ local function createPlayerIns(player: Player)
 		return nil
 	end
 	if not playerInstances[player.UserId] then
-		table.insert(
-			playerIns.connections,
-			player.Chatted:Connect(function(message)
-				PlayerServerClass.ExecuteCommand(player, message)
-			end)
-		)
 		playerInstances[player.UserId] = playerIns
 	end
 	return playerInstances[player.UserId]
@@ -145,7 +139,8 @@ function PlayerServerClass:LogOnboarding(step: number, stepName: string)
 		return
 	end
 	if not RunService:IsStudio() then
-		local ok, err = pcall(AnalyticsService.LogOnboardingFunnelStepEvent, AnalyticsService, self.player, step, stepName)
+		local ok, err =
+			pcall(AnalyticsService.LogOnboardingFunnelStepEvent, AnalyticsService, self.player, step, stepName)
 		if not ok then
 			warn(`[PlayerServerClass] LogOnboardingFunnelStepEvent failed step={step} name={stepName}: {tostring(err)}`)
 			return
@@ -160,6 +155,12 @@ function PlayerServerClass:IsVip(): boolean
 	return type(gamePasses) == "table" and gamePasses.vip == true
 end
 
+local MAX_SAFE_INTEGER = 9007199254740991
+local DEFAULT_SOFT_GRANT = 10000
+local DEFAULT_RP_GRANT = 10
+local DEFAULT_EXP_GRANT = 100
+
+-- Server-only entry point shared by TextChatCommand callbacks.
 function PlayerServerClass.ExecuteCommand(player: Player, message: string)
 	if
 		not Util.IsPlayerActive(player) or not (RunService:IsStudio() or table.find(GameConfig.DevIds, player.UserId))
@@ -173,34 +174,121 @@ function PlayerServerClass.ExecuteCommand(player: Player, message: string)
 	if type(message) ~= "string" or #message > 128 then
 		return false, "invalid command"
 	end
+
 	local normalized = string.lower(string.match(message, "^%s*(.-)%s*$") or "")
 	local SystemMgr = require(Replicated.Systems.SystemMgr)
 	local SENDER = SystemMgr.SENDER
-	if normalized == "/resetdata" or normalized == "/reset data" then
+	local applied, result
+
+	if normalized == "/resetdata" then
 		return playerIns:ResetPlayerData()
-	elseif string.match(normalized, "^/wins%s+(%d+)$") then
-		local count = tonumber(string.match(normalized, "^/wins%s+(%d+)$"))
-		if not count or count <= 0 then
-			return false, "invalid wins amount"
+	elseif
+		normalized == "/soft"
+		or normalized == "/cash"
+		or normalized == "/wins"
+		or string.match(normalized, "^/soft%s+%d+$")
+		or string.match(normalized, "^/cash%s+%d+$")
+		or string.match(normalized, "^/wins%s+%d+$")
+	then
+		local rawCount = string.match(normalized, "(%d+)$")
+		local count = if rawCount then tonumber(rawCount) else DEFAULT_SOFT_GRANT
+		if not count or count <= 0 or count > MAX_SAFE_INTEGER or count % 1 ~= 0 then
+			applied, result = false, "Use /soft [positive integer]."
+		else
+			local balance = playerIns:GetOneData(dataKey.wins)
+			if type(balance) ~= "number" or balance ~= balance or balance + count > MAX_SAFE_INTEGER then
+				applied, result = false, "Cash balance would exceed the safe integer limit."
+			else
+				local ok, total = SystemMgr.systems.EcoSystem:AddResource(SENDER, player, {
+					resourceType = dataKey.wins,
+					count = count,
+					reason = "dev_command",
+					deferClientSync = true,
+				})
+				if ok then
+					SystemMgr.systems.CoinFlipSystem:SyncPlayerState(SENDER, player)
+					applied, result =
+						true,
+						`Cash +$ {Util.FormatNumber(count, true)} (Total: $ {Util.FormatNumber(total or 0, true)})`
+				else
+					applied, result = false, "Failed to update Cash."
+				end
+			end
 		end
-		SystemMgr.systems.EcoSystem:AddResource(SENDER, player, {
-			resourceType = dataKey.wins,
-			count = count,
-			reason = "dev_command",
-		})
-		return true, `Added {count} Cash`
-	elseif string.match(normalized, "^/exp%s+(%d+)$") then
-		local exp = tonumber(string.match(normalized, "^/exp%s+(%d+)$"))
-		if not exp or exp <= 0 then
-			return false, "invalid exp amount"
+	elseif normalized == "/rp" or string.match(normalized, "^/rp%s+%d+$") then
+		local rawCount = string.match(normalized, "(%d+)$")
+		local count = if rawCount then tonumber(rawCount) else DEFAULT_RP_GRANT
+		if not count or count <= 0 or count > MAX_SAFE_INTEGER or count % 1 ~= 0 then
+			applied, result = false, "Use /rp [positive integer]."
+		else
+			local currentRp = playerIns:GetOneData(dataKey.fateShards) or 0
+			if type(currentRp) ~= "number" or currentRp ~= currentRp or currentRp + count > MAX_SAFE_INTEGER then
+				applied, result = false, "RP balance would exceed the safe integer limit."
+			else
+				local newRp = currentRp + count
+				local saved = playerIns:SetOneData(dataKey.fateShards, newRp)
+				if saved then
+					SystemMgr.systems.CoinFlipSystem:SyncPlayerState(SENDER, player)
+					applied, result =
+						true, `RP +{Util.FormatNumber(count, true)} (Total: {Util.FormatNumber(newRp, true)} RP)`
+				else
+					applied, result = false, "Failed to update RP."
+				end
+			end
 		end
-		SystemMgr.systems.PlayerSystem:AddExp(SENDER, player, {
-			exp = exp,
-			reason = "devCommand",
-		})
-		return true, `Added {exp} XP`
+	elseif string.match(normalized, "^/spread%s+%d+$") then
+		local RebirthPresets = require(Replicated.Systems.RebirthSystem.Presets)
+		local spreadCfg = RebirthPresets.GetFlipACoinUpgradeConfig("polishedStart")
+		local maxLevel = (spreadCfg and spreadCfg.maxLevel) or 4
+		local level = tonumber(string.match(normalized, "(%d+)$"))
+		if not level or level < 0 or level > maxLevel or level % 1 ~= 0 then
+			applied, result = false, `Use /spread <0-{maxLevel}>.`
+		else
+			local rebirthTree = playerIns:GetOneData(dataKey.rebirthTree)
+			rebirthTree = if type(rebirthTree) == "table" then table.clone(rebirthTree) else {}
+			rebirthTree.polishedStart = level
+			local runData = playerIns:GetOneData(dataKey.runData)
+			runData = if type(runData) == "table" then table.clone(runData) else {}
+			runData.coinCountLevel = level
+			local saved = playerIns:SetDataTable({
+				[dataKey.rebirthTree] = rebirthTree,
+				[dataKey.runData] = runData,
+			})
+			if saved then
+				SystemMgr.systems.PlayerSystem:EvaluateAchievements(SENDER, player, {
+					source = "dev_command",
+				})
+				SystemMgr.systems.PlayerSystem:UpdatePlayerHeadGui(player)
+				SystemMgr.systems.TableSeatSystem:RefreshAudienceState(SENDER)
+				SystemMgr.systems.CoinFlipSystem:SyncPlayerState(SENDER, player)
+				applied, result = true, `Coin Spread set to Lv.{level} ({level + 1} coins/flip)`
+			else
+				applied, result = false, "Failed to update Coin Spread."
+			end
+		end
+	elseif normalized == "/exp" or string.match(normalized, "^/exp%s+%d+$") then
+		local rawExp = string.match(normalized, "(%d+)$")
+		local exp = if rawExp then tonumber(rawExp) else DEFAULT_EXP_GRANT
+		if not exp or exp <= 0 or exp > 100000000 or exp % 1 ~= 0 then
+			applied, result = false, "Use /exp [positive integer]."
+		else
+			SystemMgr.systems.PlayerSystem:AddExp(SENDER, player, {
+				exp = exp,
+				reason = "dev_command",
+			})
+			SystemMgr.systems.CoinFlipSystem:SyncPlayerState(SENDER, player)
+			applied, result = true, `Added {Util.FormatNumber(exp, true)} XP`
+		end
+	else
+		applied, result = false, "Commands: /soft [amount], /rp [amount], /spread <0-4>, /exp [amount], /resetdata"
 	end
-	return false, "unknown command"
+
+	SystemMgr.systems.GuiSystem:SetNotification(SENDER, player, {
+		text = tostring(result),
+		lastTime = 3,
+		soundName = "notification",
+	})
+	return applied, result
 end
 
 return PlayerServerClass

@@ -154,7 +154,6 @@ local pendingUnlockBannerCoinCount = nil
 local pendingUpgradeKey = nil
 local pendingUpgradeExpectedLevel = nil
 local pendingUpgradeToken = 0
-local pendingFlipRevealReward = 0
 local flipPresentationVersion = 0
 local hasReceivedLiveSeatState = false
 local scheduleAutoFlipRequest
@@ -181,7 +180,8 @@ local function getLiveCash(): number
 end
 
 local function getDisplayCash(): number
-	return math.max(0, getLiveCash() - pendingFlipRevealReward)
+	local mask = ClientData:GetOneData("flipCashMask") or 0
+	return math.max(0, getLiveCash() - mask)
 end
 
 local function playSfx(soundName, options)
@@ -1637,7 +1637,9 @@ local function applyRunStateSnapshot(args, options)
 	if rebirthChanged then
 		-- Invalidate any in-flight coin reveal from the previous run so old reward masks never bleed into the new run.
 		flipPresentationVersion += 1
-		pendingFlipRevealReward = 0
+		ClientData:ApplyPatch({
+			flipCashMask = 0,
+		})
 		currentFlipInProgress = false
 		lastKnownStreak = 0
 		setAutoFlipEnabled(false)
@@ -1685,11 +1687,12 @@ local function applyRunStateSnapshot(args, options)
 	}
 
 	if options and options.delayCashReveal then
-		pendingFlipRevealReward = math.max(options.delayCashReveal, 0)
+		local cashMask = math.max(options.delayCashReveal, 0)
 		-- CoinFlipSystem/init.lua patches all non-wins fields at the version-gated boundary;
-		-- FlipResolved patches wins here after setting pendingFlipRevealReward to mask reward until landing.
+		-- FlipResolved patches wins and flipCashMask atomically here to mask reward across all UI until landing.
 		ClientData:ApplyPatch({
 			[dataKey.wins] = cash,
+			flipCashMask = cashMask,
 		})
 	end
 
@@ -1770,8 +1773,10 @@ function CoinFlipUi.FlipResolved(args)
 	end
 	-- Apply authoritative server state immediately so mid-flight bonuses (e.g. Table Bonus)
 	-- are never overwritten by a stale pre-animation snapshot when the coin lands.
+	-- Mask both the flip reward and any daily goal reward earned on this flip until landing.
+	local totalFlipReward = math.max(args.reward or 0, 0) + math.max(args.dailyGoalReward or 0, 0)
 	applyRunStateSnapshot(args, {
-		delayCashReveal = args.reward or 0,
+		delayCashReveal = totalFlipReward,
 		deferVisualReveal = true,
 		skipSeatBroadcast = true,
 	})
@@ -1789,7 +1794,9 @@ function CoinFlipUi.FlipResolved(args)
 		end
 		revealed = true
 		currentFlipInProgress = false
-		pendingFlipRevealReward = 0
+		ClientData:ApplyPatch({
+			flipCashMask = 0,
+		})
 		lastKnownStreak = newStreak
 		updateStreakDisplay(newStreak, {
 			streakBroken = streakBroken,
@@ -1873,7 +1880,9 @@ function CoinFlipUi.SeatStateChanged(args)
 	currentSeatId = if isSeated then args.seatState.seatId else nil
 	if not isSeated then
 		flipPresentationVersion += 1
-		pendingFlipRevealReward = 0
+		ClientData:ApplyPatch({
+			flipCashMask = 0,
+		})
 		localFlipCooldownEndsAt = 0
 		awaitingFlipResponse = false
 		currentFlipInProgress = false

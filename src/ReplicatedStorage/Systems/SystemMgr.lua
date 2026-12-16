@@ -93,10 +93,6 @@ local registeredSystems = {
 	-- WeatherSystem = require(Replicated.Systems.WeatherSystem),
 }
 
-if IsStudio then
-	registeredSystems.TestSystem = require(Replicated.Systems.TestSystem)
-end
-
 -- All registered systems declare explicit RemoteMethods; no compatibility overrides remain.
 local compatibilityRemoteSystems = {}
 

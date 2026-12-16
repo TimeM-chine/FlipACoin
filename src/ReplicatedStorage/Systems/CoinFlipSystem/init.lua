@@ -181,6 +181,7 @@ local function applyDailyGoalProgress(player, playerIns, outcome, runData)
 			resourceType = dataKey.wins,
 			count = goal.reward,
 			reason = "dailyGoal",
+			deferClientSync = true,
 		})
 		SystemMgr.systems.GuiSystem:SetNotification(SENDER, player, {
 			text = `Daily goal complete: {goal.displayName} +$ {goal.reward}`,
@@ -369,7 +370,11 @@ local function grantTableJackpotRewards(actor, outcome)
 	local recipientCount = 0
 	local recipientUserIds = {}
 	for _, audiencePlayer in ipairs(SystemMgr.systems.TableSeatSystem:GetTablePlayers(actor.seatId)) do
-		if audiencePlayer ~= actor.player and audiencePlayer:IsDescendantOf(Players) and GetPlayerIns(audiencePlayer, false) then
+		if
+			audiencePlayer ~= actor.player
+			and audiencePlayer:IsDescendantOf(Players)
+			and GetPlayerIns(audiencePlayer, false)
+		then
 			recipientCount += 1
 			recipientUserIds[audiencePlayer.UserId] = true
 			SystemMgr.systems.EcoSystem:AddResource(SENDER, audiencePlayer, {
@@ -442,13 +447,7 @@ local function resolveActorFlip(self, actor)
 	local hiddenChanceAssist = playerState and getHiddenChanceAssist(actor.playerIns, playerState) or nil
 	local hiddenChanceBonus = hiddenChanceAssist and hiddenChanceAssist.bonus or 0
 	local hiddenChanceMax = hiddenChanceAssist and hiddenChanceAssist.maxHeadsChance or nil
-	local testSystem = not actor.isFake and rawget(GetSystemMgr().systems, "TestSystem") or nil
-	local outcome = testSystem
-		and testSystem:ConsumeForcedOutcome(SENDER, actor.player, {
-			runData = runData,
-			bonusStats = bonusStats,
-		})
-		or Presets.BuildRoundOutcome(runData, bonusStats, hiddenChanceBonus, hiddenChanceMax)
+	local outcome = Presets.BuildRoundOutcome(runData, bonusStats, hiddenChanceBonus, hiddenChanceMax)
 	local edgeStandChance = 0
 	if playerState then
 		edgeStandChance = Presets.GetEdgeStandChance(
@@ -539,11 +538,15 @@ local function resolveActorFlip(self, actor)
 				resourceType = dataKey.wins,
 				count = reward,
 				reason = "flip",
+				deferClientSync = true,
 			})
 			playerIns:SetOneData(dataKey.lifetimeCashEarned, playerIns:GetOneData(dataKey.lifetimeCashEarned) + reward)
 		end
 		if outcome.headsCount > 0 then
-			playerIns:SetOneData(dataKey.lifetimeHeads, playerIns:GetOneData(dataKey.lifetimeHeads) + outcome.headsCount)
+			playerIns:SetOneData(
+				dataKey.lifetimeHeads,
+				playerIns:GetOneData(dataKey.lifetimeHeads) + outcome.headsCount
+			)
 		end
 		if outcome.roundSuccess then
 			playerIns:SetOneData(dataKey.bestStreak, bestStreak)
@@ -614,16 +617,10 @@ local function resolveActorFlip(self, actor)
 		fakeId = actor.fakeId,
 	}
 	local announcementSystem = SystemMgr.systems.AnnouncementSystem
-	local streakMilestone = announcementSystem:BuildBestStreakPayload(
-		SENDER,
-		actor.announcementActor,
-		observedPayload
-	) or announcementSystem:BuildStreakMilestonePayload(
-		SENDER,
-		actor.announcementActor,
-		observedPayload
-	)
-	local comboMilestone = announcementSystem:BuildComboMilestonePayload(SENDER, actor.announcementActor, observedPayload)
+	local streakMilestone = announcementSystem:BuildBestStreakPayload(SENDER, actor.announcementActor, observedPayload)
+		or announcementSystem:BuildStreakMilestonePayload(SENDER, actor.announcementActor, observedPayload)
+	local comboMilestone =
+		announcementSystem:BuildComboMilestonePayload(SENDER, actor.announcementActor, observedPayload)
 	if streakMilestone then
 		observedPayload.streakMilestone = streakMilestone
 	end
@@ -660,13 +657,6 @@ function CoinFlipSystem:PlayerAdded(sender, player, args)
 		if state then
 			stampClientState(self, player, state)
 			self.Client:SyncRunState(player, state)
-		end
-		for _, delaySeconds in ipairs({ 0.5, 1.5, 3 }) do
-			task.delay(delaySeconds, function()
-				if Util.IsPlayerActive(player) then
-					syncPlayerState(self, player)
-				end
-			end)
 		end
 	else
 		local uiLoaded = false
@@ -775,7 +765,8 @@ function CoinFlipSystem:RequestFlip(sender, player, args)
 	})
 	local runData = resolvedFlip.runData
 	local observedPayload = resolvedFlip.observedPayload
-	playerState.nextFlipAt = observedPayload and (now + Presets.GetFlipInterval(runData, bonusStats)) or playerState.nextFlipAt
+	playerState.nextFlipAt = observedPayload and (now + Presets.GetFlipInterval(runData, bonusStats))
+		or playerState.nextFlipAt
 	applyOnboardingAction(self, player, "flip", {
 		flipCount = runData.flipsThisRun,
 	})
@@ -811,10 +802,10 @@ function CoinFlipSystem:RequestFlip(sender, player, args)
 
 	local isAutoFlip = typeof(args) == "table" and args.isAutoFlip == true
 	local autoSessionId = if isAutoFlip
-		and typeof(args.autoSessionId) == "number"
-		and args.autoSessionId >= 0
-		and args.autoSessionId == math.floor(args.autoSessionId)
-		and args.autoSessionId < 1e9
+			and typeof(args.autoSessionId) == "number"
+			and args.autoSessionId >= 0
+			and args.autoSessionId == math.floor(args.autoSessionId)
+			and args.autoSessionId < 1e9
 		then args.autoSessionId
 		else nil
 
@@ -987,6 +978,7 @@ function CoinFlipSystem:BuyUpgrade(sender, player, args)
 		resourceType = dataKey.wins,
 		count = -cost,
 		reason = "runUpgrade",
+		deferClientSync = true,
 	})
 	runData[upgradeKey] += 1
 	playerIns:SetOneData(dataKey.runData, runData)

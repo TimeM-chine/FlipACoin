@@ -4,7 +4,6 @@ local GuiService = game:GetService("GuiService")
 local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local Replicated = game:GetService("ReplicatedStorage")
-local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
@@ -30,7 +29,6 @@ local Notifications = PlayerGui:WaitForChild("Notifications")
 local NotificationBox = Notifications:WaitForChild("Box")
 local ToolTips = PlayerGui:WaitForChild("ToolTips")
 
-local IsStudio = RunService:IsStudio()
 local BUTTON_DEBOUNCE_SECONDS = 0.14
 
 local LEGACY_WINDOW_ALIASES = {
@@ -459,9 +457,6 @@ for _, child in ipairs(SceneFolder:GetChildren()) do
 end
 for _, child in ipairs(WindowsFolder:GetChildren()) do
 	if child:IsA("GuiObject") then
-		if child.Name == "StudioQA" and not IsStudio then
-			child.Visible = false
-		end
 		controller.RegisterView(`Windows.{child.Name}`, child, { kind = "Window" })
 	end
 end
@@ -625,10 +620,6 @@ function controller.OpenFrame(name, noJump)
 	local frame, resolvedId = resolveView(name, "Window")
 	if not frame then
 		warn(`There is no window {tostring(name)}`)
-		return nil
-	end
-	if frame.Name == "StudioQA" and not IsStudio then
-		frame.Visible = false
 		return nil
 	end
 
@@ -946,8 +937,20 @@ function controller.SetGuideButton(btn, frame)
 		guideRippleToken += 1
 		guideRipple = RippleTemplate:Clone()
 		guideRipple.Name = "ActiveGuideRipple"
-		guideRipple.Size = UDim2.fromScale(1.18, 1.18)
+		guideRipple.AnchorPoint = Vector2.new(0.5, 0.5)
+		guideRipple.Position = UDim2.fromScale(0.5, 0.5)
+		guideRipple.Size = UDim2.fromScale(1.25, 1.25)
+		guideRipple.ScaleType = Enum.ScaleType.Fit
 		guideRipple.ImageTransparency = 0.15
+		guideRipple.ZIndex = math.max(btn.ZIndex + 6, 15)
+		local aspect = guideRipple:FindFirstChildOfClass("UIAspectRatioConstraint")
+		if not aspect then
+			aspect = Instance.new("UIAspectRatioConstraint")
+			aspect.Parent = guideRipple
+		end
+		aspect.AspectRatio = 1
+		aspect.AspectType = Enum.AspectType.FitWithinMaxSize
+		aspect.DominantAxis = Enum.DominantAxis.Height
 		guideRipple.Visible = true
 		guideRipple.Parent = btn
 
@@ -957,13 +960,13 @@ function controller.SetGuideButton(btn, frame)
 			if guideRipple ~= currentRipple or guideRippleToken ~= currentToken or not currentRipple.Parent then
 				return
 			end
-			currentRipple.Size = UDim2.fromScale(1.18, 1.18)
+			currentRipple.Size = UDim2.fromScale(1.25, 1.25)
 			currentRipple.ImageTransparency = 0.12
 			guideRippleTween = TweenService:Create(
 				currentRipple,
 				TweenInfo.new(0.75, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
 				{
-					Size = UDim2.fromScale(0.35, 0.35),
+					Size = UDim2.fromScale(0.42, 0.42),
 					ImageTransparency = 0.85,
 				}
 			)
@@ -1376,13 +1379,6 @@ function controller.ScrollGrowthButtonIntoView(button)
 			math.min(buttonBottom - scrollingFrame.AbsoluteWindowSize.Y, maxCanvasY)
 		)
 	end
-end
-
-function controller.GetQaNotificationCount()
-	if not IsStudio then
-		return 0
-	end
-	return countActiveNotifications()
 end
 
 return controller

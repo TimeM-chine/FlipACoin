@@ -10,6 +10,7 @@
 local Players = game:GetService("Players")
 local Replicated = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local TextChatService = game:GetService("TextChatService")
 local TweenService = game:GetService("TweenService")
 local TeleportService = game:GetService("TeleportService")
 
@@ -86,8 +87,38 @@ function GetSystemMgr()
 	return SystemMgr
 end
 
+local DEV_CHAT_COMMAND_ALIASES = {
+	"/soft",
+	"/cash",
+	"/wins",
+	"/rp",
+	"/spread",
+	"/exp",
+	"/resetdata",
+}
+
 function PlayerSystem:Init()
 	GetSystemMgr()
+	if IsServer then
+		local commandContainer = TextChatService:FindFirstChild("TextChatCommands") or TextChatService
+		for _, alias in ipairs(DEV_CHAT_COMMAND_ALIASES) do
+			local commandName = `DevCommand_{string.sub(alias, 2)}`
+			local existing = commandContainer:FindFirstChild(commandName)
+			if existing then
+				existing:Destroy()
+			end
+			local command = Instance.new("TextChatCommand")
+			command.Name = commandName
+			command.PrimaryAlias = alias
+			command.Triggered:Connect(function(textSource, message)
+				local player = Players:GetPlayerByUserId(textSource.UserId)
+				if player then
+					PlayerServerClass.ExecuteCommand(player, message)
+				end
+			end)
+			command.Parent = commandContainer
+		end
+	end
 end
 
 function PlayerSystem:PlayerAdded(sender, player, args)

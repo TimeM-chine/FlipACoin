@@ -24,8 +24,14 @@ local RebirthRpPillValue = RebirthHeader:WaitForChild("RpPill"):WaitForChild("Va
 local RebirthCloseButton = RebirthHeader:WaitForChild("CloseButton")
 local RebirthBody = RebirthWindow:WaitForChild("Body")
 local RebirthSummary = RebirthBody:WaitForChild("Summary")
-local CashCompareValue = RebirthSummary:WaitForChild("CashCompare"):WaitForChild("Value")
-local PointGainValue = RebirthSummary:WaitForChild("PointGain"):WaitForChild("Value")
+local HeroCard = RebirthSummary:WaitForChild("HeroCard")
+local HeroGainValue = HeroCard:WaitForChild("GainValue")
+local HeroSubLabel = HeroCard:WaitForChild("SubLabel")
+local HeroProgressFill = HeroCard:WaitForChild("ProgressTrack"):WaitForChild("ProgressFill")
+local HeroProgressCaption = HeroCard:WaitForChild("ProgressCaption")
+local StatsCard = RebirthSummary:WaitForChild("StatsCard")
+local CashCompareValue = StatsCard:WaitForChild("CashCompare"):WaitForChild("Value")
+local PointGainValue = StatsCard:WaitForChild("PointGain"):WaitForChild("Value")
 local ThresholdHint = RebirthSummary:WaitForChild("ThresholdHint")
 local RebirthConfirmButton = RebirthSummary:WaitForChild("ConfirmButton")
 local RebirthPerks = RebirthBody:WaitForChild("PerksColumn"):WaitForChild("Perks")
@@ -59,7 +65,9 @@ local pendingUpgradeToken = 0
 local rebirthNavButton = nil
 
 local function getLiveCash(): number
-	return ClientData:GetOneData(dataKey.wins) or 0
+	local rawCash = ClientData:GetOneData(dataKey.wins) or 0
+	local mask = ClientData:GetOneData("flipCashMask") or 0
+	return math.max(0, rawCash - mask)
 end
 
 local function getCurrentPerkLevel(upgradeKey: string): number
@@ -131,9 +139,39 @@ local function updateRebirthPanel()
 	table.clear(purchasableRebirthUpgrades)
 
 	RebirthRpPillValue.Text = `{Util.FormatNumber(rebirthPoints, true)} RP Banked`
-	CashCompareValue.Text = `$ {Util.FormatNumber(liveCash, true)}  ->  $ {Util.FormatNumber(cashAfterReset, true)}`
+	CashCompareValue.Text = `$ {Util.FormatNumber(liveCash, true)} -> $ {Util.FormatNumber(cashAfterReset, true)}`
 	PointGainValue.Text =
-		`{Util.FormatNumber(rebirthPoints, true)} banked  |  +{Util.FormatNumber(pointGain, true)} now`
+		`{Util.FormatNumber(rebirthPoints, true)} -> {Util.FormatNumber(rebirthPoints + pointGain, true)} RP`
+
+	local maxPointGain = RebirthPresets.FlipACoin.Rebirth.MaxPointGain
+	HeroGainValue.Text = `+{Util.FormatNumber(pointGain, true)} RP`
+	if canRebirth then
+		HeroGainValue.TextColor3 = Color3.fromRGB(255, 232, 134)
+		HeroSubLabel.Text = `Rebirth #{rebirthCount + 1} · Ready to claim!`
+		if pointGain >= maxPointGain then
+			HeroProgressFill.Size = UDim2.fromScale(1, 1)
+			HeroProgressFill.BackgroundColor3 = Color3.fromRGB(246, 196, 62)
+			HeroProgressCaption.Text = `Max gain reached (+{Util.FormatNumber(maxPointGain, true)} RP cap)`
+		else
+			local currentTierCash = pointGain * cashPerPoint
+			local nextTierCash = (pointGain + 1) * cashPerPoint
+			local span = math.max(nextTierCash - currentTierCash, 1)
+			local ratio = math.clamp((liveCash - currentTierCash) / span, 0.06, 1)
+			HeroProgressFill.Size = UDim2.fromScale(ratio, 1)
+			HeroProgressFill.BackgroundColor3 = Color3.fromRGB(78, 214, 128)
+			local toNext = math.max(nextTierCash - liveCash, 0)
+			HeroProgressCaption.Text =
+				`$ {Util.FormatNumber(toNext, true)} more for +{Util.FormatNumber(pointGain + 1, true)} RP`
+		end
+	else
+		HeroGainValue.TextColor3 = Color3.fromRGB(224, 206, 242)
+		HeroSubLabel.Text = `Rebirth #{rebirthCount + 1} · Collect Cash to unlock`
+		local ratio = math.clamp(liveCash / math.max(minCash, 1), 0.04, 1)
+		HeroProgressFill.Size = UDim2.fromScale(ratio, 1)
+		HeroProgressFill.BackgroundColor3 = Color3.fromRGB(244, 186, 64)
+		HeroProgressCaption.Text =
+			`$ {Util.FormatNumber(liveCash, true)} / $ {Util.FormatNumber(minCash, true)} to unlock`
+	end
 
 	if canRebirth then
 		ThresholdHint.Text = `Ready! $ {Util.FormatNumber(cashPerPoint, true)} Cash per RP`
@@ -306,7 +344,7 @@ function RebirthUi.Init()
 	currentRebirthState = ClientData:GetOneData("rebirthState") or currentRebirthState
 	bindButtons()
 	uiController.SetWindowDefaultSelection("Windows.Rebirth", RebirthConfirmButton)
-	ClientData:ObserveKeys({ dataKey.wins }, function()
+	ClientData:ObserveKeys({ dataKey.wins, "flipCashMask" }, function()
 		updateRebirthPanel()
 	end)
 	updateRebirthPanel()

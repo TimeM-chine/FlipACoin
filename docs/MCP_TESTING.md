@@ -29,13 +29,13 @@ Flip A Coin，禁止修改其他打开的 Studio 实例。
 `args` 带 `n` 以保留 `nil`。测试桥绕过生产 `RemoteEvent` 的封包和身份解析（FRAMEWORK §9.4），
 验证 dispatcher 或拒绝矩阵必须运行 `ServerStorage.SystemMgrRegression:Invoke()` 或走真实 `FireServer`。
 
-## 框架回归与 Flip A Coin Studio QA 情景
+## 框架回归与开发指令测试
 
 - **框架核心回归（Studio Play Server）**：`game.ServerStorage.SystemMgrRegression:Invoke()`，
   覆盖启动幂等、`ResolveRequestingPlayer`、真实客户端到服务端 `RemoteEvent` 拒绝矩阵（含伪造第二槽位）、隔离 `ClientData` 行为。
-- **业务 QA 情景（`TestSystem`，仅 Studio 注册）**：
-  - 保留原有全部情景：`freshRun`、`upgradeReady`、`rebirthReady`、`coinSpread`、`multiCoin2`–`multiCoin5`、`perfectFive`、`edgeStand`、`longSession`、`notificationPriority`。
-  - 可通过 StudioQA 面板按钮或 `StudioTestBridge` 触发，验证自动入座、四项升级、Rebirth、多币扇形、Perfect Five / Table Bonus、Edge Stand、长测与通知抢占。
+- **开发聊天指令（`TextChatCommand`，仅 Studio 或 `GameConfig.DevIds` 授权）**：
+  - `/soft [amount]`（兼容 `/cash`、`/wins`）、`/rp [amount]`、`/spread <0-4>`、`/exp [amount]`、`/resetdata`。
+  - 统一由 `PlayerServerClass.ExecuteCommand` 做服务端权限、参数与安全整数校验并通过顶部通知返回结果。
 - **日志检查**：`get_console_output`。
 
 ## 清理清单

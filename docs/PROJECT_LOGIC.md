@@ -138,7 +138,7 @@ FlipACoin
 - `src/ReplicatedFirst/Loading.client.lua`
   - 移除默认 Loading Screen
   - 把 `ReplicatedFirst.LoadingScreen` 作为模板 clone 到 `PlayerGui`，并由 `Loading.client.lua` 直接启动 clone 内的 `Loader`
-  - 这是最早可见的加载体验：全屏 Coin Flip 主题硬币上抛翻面动画、首发相关图片资源预加载、时间驱动的虚拟横向进度条、50% 后可点击 Skip，满足最短展示时间并完成预加载后淡出销毁，或到最长展示时间强制淡出
+  - 这是最早可见的加载体验：暖金酒馆主题全 scale 界面、金色硬币翻转与光晕动画、`Textures.UI` 与玩法物品贴图预加载、分阶段状态提示；预加载与最短展示（1.6s）后优先等待客户端入座就绪（`LocalPlayer:GetAttribute("TableSeatedReady")` 或 `Humanoid.SeatPart`），并设 3.5s 宽限 / 7.5s 总硬上限与 `Skip` 按钮保证绝不阻塞
   - `ReplicatedFirst.RobStar` 仍可作为旧资源保留，但不再接入当前启动链
 
 玩家脚本阶段：
@@ -146,7 +146,7 @@ FlipACoin
 - `src/StarterPlayer/StarterPlayerScripts/client.client.lua`
   - 启动 `Modules/FirstPersonCamera.lua`
   - `assert(SystemMgr.Start())` 拉起所有活跃系统
-  - Studio 环境下显式初始化 `TestSystem/ui` 并安装 `StudioTestBridge`
+  - Studio 环境下安装 `StudioTestBridge`
   - 同目录 `SystemMgrRegressionClient.client.lua` 仅在 Studio 环境下响应服务端框架回归测试
   - 注意：`FirstPersonCamera.lua` 是旧文件名；当前首发语义是“两态第一人称相机”，不是固定封闭第一人称
 
@@ -155,7 +155,7 @@ FlipACoin
 - `src/StarterGui/UIRuntime/uiClient.client.lua`
   - 启用 `UIRoot` / `UIFullscreen` 并保持旧 `Main` 禁用，关闭默认背包与默认重置按钮，隐藏旧 `Notifications.TipFrame`
   - 注入 `MusicSystem` 音频适配器到 `uiController`（保持控制器零玩法依赖）
-  - 管理 `TopNav` 窄屏响应式折叠（`<= 900px` 收起次级入口到 `MoreDrawer`）
+  - 管理 `TopNav` 窄屏响应式折叠（`<= 1120px` 收起次级入口到 `MoreDrawer`）以及 `Notifications.Box` / `GuidePrompt` 避让定位
   - 触屏端禁用默认 `TouchGui` 与 `PlayerModule` 移动控制
 
 结论：
@@ -212,7 +212,7 @@ FlipACoin
 - `TableSeatSystem`
 - `DecorationSystem`
 
-Studio 中还会额外注册 `TestSystem`；生产运行时不 require、不创建桥接接口，也不加载 QA 面板。
+`TestSystem` 与 `StudioQA` 面板已移除；开发期调测统一改由 `PlayerSystem` 服务端注册的 `TextChatCommand` 经 `PlayerServerClass.ExecuteCommand` 执行（仅 `IsStudio` 或 `GameConfig.DevIds` 授权）。
 
 没有在这里注册的系统，即使目录还在，也默认不参与运行时主链路。
 
@@ -840,16 +840,13 @@ Studio 中还会额外注册 `TestSystem`；生产运行时不 require、不创�
 当前 `DebugData` 特点：
 
 - 保持接近 `DefaultData` 的新档基线（`wins = 9`、0 Rebirth、0 Fate Shards）
-- Studio 默认 SFX 可听；特殊 Cash、Fate Shards、Rebirth 和 runData 只由 Studio QA 情景临时覆盖
+- Studio 默认 SFX 可听；开发期临时加钱/加 RP/调多币/清档统一使用服务端授权的 `TextChatCommand` 指令
 
-### 9.2.1 Studio QA 与回归边界
+### 9.2.1 开发指令与 Studio 回归边界
 
-- `TestSystem` 仅在 `RunService:IsStudio()` 时由 `SystemMgr` 注册，客户端只能请求预定义情景枚举（Fresh / Upgrade / Rebirth / Coin Spread / Multi Coin 2–5 / Perfect Five / Edge Stand / Long Session / Notification Priority）。
-- 服务端会再次校验 Studio、调用玩家（`Util.ResolveRequestingPlayer`）和情景白名单；情景先恢复完整 `DebugData`，再覆盖受控状态并走现有同步路径。
-- `Perfect Five` / `Edge Stand` 是一次性服务端强制结果，只在 Studio 由真实 `CoinFlipSystem` 结算消费；Fake Player 不读取该状态。
-- Studio 客户端入口在 `SystemMgr.Start()` 后显式初始化 QA UI；Long Session 定时调用真实服务端 `RequestFlip`，每 5 分钟保留最多 7 条样本并在 30 分钟自动停止。
-- `StudioTestBridge` 与 `SystemMgrRegression`（含 `SystemMgrRegressionClient`）同样仅在 `RunService:IsStudio()` 安装，供 Studio MCP 自动化验证框架启动、远端契约与 UI 点击；生产环境不安装。
-- QA 不新增存档字段，不接受任意数值或任意结果表，也不改变生产经济、商品和发货路径。
+- `PlayerSystem:Init()` 在服务端向 `TextChatService` 注册 `TextChatCommand`（`/soft`、`/cash`、`/wins`、`/rp`、`/spread`、`/exp`、`/resetdata`），全部回调至 `PlayerServerClass.ExecuteCommand`；仅 `RunService:IsStudio()` 或 `GameConfig.DevIds` 授权玩家可执行，附带类型、正整数、范围与安全整数上限校验，并通过 `GuiSystem:SetNotification` 反馈结果。
+- `StudioTestBridge` 与 `SystemMgrRegression`（含 `SystemMgrRegressionClient`）仅在 `RunService:IsStudio()` 安装，供 Studio MCP 自动化验证框架启动、远端契约与 UI 点击；生产环境不安装。
+- 开发指令不新增存档字段，也不改变生产经济、商品和发货路径。
 
 ### 9.3 `PlayerServerClass`
 
@@ -860,7 +857,7 @@ Studio 中还会额外注册 `TestSystem`；生产运行时不 require、不创�
 - 等待 `profileLoaded`
 - 代理 `GetOneData / SetOneData / AddOneData / GetAllData / SetDataTable / ConfirmReceiptSaved`
 - 联动 `PlayerLeaderstats.Update` 并在 `PlayerRemoving` 时统一释放实例
-- 提供少量开发聊天命令（兼容 `TextChatService` 与旧 `Chatted`）
+- 承载服务端开发聊天命令 `ExecuteCommand`（经 `TextChatCommand` 触发，仅 `IsStudio` 或 `GameConfig.DevIds` 授权）
 
 当前建议：
 
@@ -929,13 +926,13 @@ Studio 中还会额外注册 `TestSystem`；生产运行时不 require、不创�
 它实现 `docs/UI_ARCHITECTURE.md` 现代 Controller 契约并服务于 `StarterGui.UIRoot` / `UIFullscreen` / `Notifications` / `ToolTips`：
 
 - 视图与窗口：`BindButton`（`Activated`）、`RegisterView` / `UnregisterView`、`OpenWindow` / `CloseWindow`、`HasOpenWindow` / `GetOpenWindowId` / `OnWindowStateChanged`、`SetWindowBackHandler`、`SetWindowDefaultSelection`、`SetScene`、`SetPersistentVisible`、`PushOverlay` / `PopOverlay`、`SetAudioAdapter` / `SetBackpackAdapter`、`IsUsingGamepad`
-- 反馈与引导：单频道优先级通知（含 `OnNotificationActiveChanged` / `HasActiveNotification` / `GetQaNotificationCount`）、无压暗 `SetGuideButton` 光环、单实例视口安全 `SetOneLineTip`、手柄二维导航 / 肩键切页 / 滚动跟随与 `GrowthPanelInputContext`
+- 反馈与引导：单频道优先级通知（含 `OnNotificationActiveChanged` / `HasActiveNotification`）、无压暗居中正圆 `SetGuideButton` 光环、单实例视口安全 `SetOneLineTip`、手柄二维导航 / 肩键切页 / 滚动跟随与 `GrowthPanelInputContext`
 
 ### 10.2 当前首发玩法最关键的 UI 在哪里
 
-- `UIRoot.Persistent.TopNav`：顶部右上导航栏（`Collection`、`Rebirth`、`Boosts`、`Settings` 及仅 Studio 可见的 `StudioQA`；窄屏自动折叠次级入口进 `MoreDrawer`），取代旧 TopbarPlus 单字母入口
-- `UIRoot.Scene.CoinFlipHUD`：入座主玩法 HUD（左上 `Cash` / `Streak`、顶部居中单行 `GoalBar` 与通知互斥、底部居中 `ResultBanner` / `FLIP` 含设备键帽提示 / `Auto`、右下 2×2 带数值说明的 `Value / Combo / Speed / Luck` 升级卡）
-- `UIRoot.Windows.{Collection, Boosts, Rebirth, Settings, StudioQA}`：统一 `Collection`（合并原 Shop / Inventory，支持分类、拥有筛选、当前装备差值对比、总加成与窄屏 `DetailOverlay`）、独立 `Boosts`（仅付费商品与 GamePass）、`Rebirth`（现金/RP/重置保留对比与 2×2 永久树）、`Settings` 与仅 Studio 的 `StudioQA`
+- `UIRoot.Persistent.TopNav`：顶部右上导航栏（`Collection`、`Rebirth`、`Profile`、`Boosts`、`Settings`；窄屏自动折叠次级入口进 `MoreDrawer`），取代旧 TopbarPlus 单字母入口
+- `UIRoot.Scene.CoinFlipHUD`：入座主玩法 HUD（左上 `Cash` / `Streak`、顶部居中单行 `GoalBar` 与通知互斥、底部居中 `AutoSummaryPill` / `ResultBanner` / `FLIP` 含设备键帽提示 / `Auto`、右下 2×2 带数值说明的 `Value / Combo / Speed / Luck` 升级卡）
+- `UIRoot.Windows.{Collection, Boosts, Rebirth, Profile, Settings}`：统一 `Collection`（合并原 Shop / Inventory，支持分类、拥有筛选、当前装备差值对比、总加成与窄屏 `DetailOverlay`）、独立 `Boosts`（仅付费商品与 GamePass）、`Rebirth`（左侧 HeroCard + 进度条 + Cash/RP 对比 + Resets/Keeps 双卡与右侧 4 项永久树）、`Profile`（总览/成就/称号/每日目标）与 `Settings`
 - `UIRoot.Overlay.{Mask, RippleTemplate, GuidePrompt, UnlockBanner, FirstMultiCoinBanner}`：基础教学仅覆盖首翻与首升，不伪造服务端 v4 里程碑；首次升级后由可忽略的 `GoalBar` 承接重生与双币进度
 
 旧 `StarterGui.Main` 保留在 Studio Place 中并设为禁用，不参与运行时主链路。
