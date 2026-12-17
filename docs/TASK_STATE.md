@@ -6,7 +6,6 @@ Flip A Coin 的任务索引。范围、证据和验收归任务契约。
 
 ## Commit Pending
 
-- [TASK-004 · 移除运行时 UI 缩放与尺寸覆写，全面迁回纯 Scale 布局](tasks/TASK-004.md) · Antigravity · 四档模拟、Play 冒烟、静态检查与独立审查均通过，待 Owner 提交。
 - [TASK-002 · The Luck Update 版本规划与三个 GOAL 草案](tasks/TASK-002.md) · 仅文档，待 Owner 提交，不阻塞 Goal1。
 
 ## The Luck Update · GOAL 入口
@@ -37,6 +36,7 @@ None.
 
 ## Accepted
 
+- [TASK-004 · 移除运行时 UI 缩放与尺寸覆写，全面迁回纯 Scale 布局](tasks/TASK-004.md) · Antigravity · 已移除 `applyResponsiveScales`、全部 `ResponsiveScale`（`UIScale`）与运行时像素布局覆写，Studio 活动 UI 全量迁回纯 Scale（0 `UITextSizeConstraint`、纯 Scale `UICorner` 与 `ScaledSize` 描边），清理已删除的 `StarterGui.Main` 活跃引用，解除 `GoalBar` 通知互斥隐藏并实现纯 Scale 顶部动态居中与顶栏安全区避让；四档模拟、单客户端 Play 冒烟、静态检查、独立 AI 审查及 Owner 复核全部通过（2026-12-17，提交锚点 `9de9dd6`）。
 - [TASK-003 · UI 排版字号修复、LoadingScreen 重构、金币同步去闪烁与开发指令替换 QA](tasks/TASK-003.md) · Antigravity · 已完成顶部提示与引导避让、清除全部 135 个 `UITextSizeConstraint` 回归 Rule 26、修复引导 Ripple 正圆居中、暖金酒馆 `LoadingScreen` 重构与无阻塞自动入座衔接、单一 `flipCashMask` 与 `deferClientSync` 根治翻币闪绿/剧透、移除 `TestSystem`/`StudioQA` 并上线服务端 `TextChatCommand` 开发指令、重设计 `Rebirth` 左栏；四档设备模拟器核验、单客户端 Play 冒烟、独立高风险 AI 审查与 Owner 复核收尾全部通过（2026-12-17，提交锚点 `a628816`）。
 - [GOAL-003 · 收藏与成长](tasks/GOAL-003.md) · Gemini Neon · 已完成双面成就硬币 `coin_ember` / `coin_twin_crest` 与 9 枚自绘图标上传接入 `Textures.lua`、4 项持久字段与幂等成就/追溯/称号/纪录引擎、Collection 收集度与 GoalBar 追踪/每日切换、可选 `Windows.Profile`、0 污染 Auto 摘要（含在途与速停速启双时序隔离）与跨日 0 进度展示、Owner 真实 DataStore 往返验证、Phase 3 试玩确认与 Phase 4 全切片独立审查收敛（2026-12-16，提交锚点 `2f7d43b`；子契约 [01](tasks/GOAL-003-01.md)–[03](tasks/GOAL-003-03.md) 同步 `accepted`）。
 

@@ -1,6 +1,6 @@
 # TASK-004 · 移除运行时 UI 缩放与尺寸覆写，全面迁回纯 Scale 布局
 
-- Status: commit_pending
+- Status: accepted
 - Priority: P1
 - Source: user
 - Owner / Session: Antigravity，2026-12-17
@@ -125,12 +125,12 @@ Studio Place（`132442104506631`）自有实例变更（Git 不保存，已落�
 
 ## Handoff / Next
 
-- 待 Owner 复核并在满意后提交 Git（随后将 `TASK-004` 迁入 `accepted` 并回填提交锚点）。
+- None.
 
 ## Review / Acceptance
 
-- AcceptedBy: Pending owner commit anchor (Independent AI Verifier: `APPROVED`, 2026-12-17)
-- AcceptedCommit: Pending owner commit
-- AcceptanceDisposition: Pending owner commit
+- AcceptedBy: Owner + Independent AI Verifier (`APPROVED`, 2026-12-17)
+- AcceptedCommit: 9de9dd62a9997d95cb15e5a1015d090b6e8de4ec
+- AcceptanceDisposition: accepted
 - Owner-Deferred Items: None
 - Evidence: 见上方 Validation、四档模拟设备几何/截图证据、Play 冒烟证据与独立中风险 AI 审查（`APPROVED`，0 P0 / 0 P1）。
