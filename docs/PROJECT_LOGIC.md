@@ -153,9 +153,9 @@ FlipACoin
 主 UI 阶段：
 
 - `src/StarterGui/UIRuntime/uiClient.client.lua`
-  - 启用 `UIRoot` / `UIFullscreen` 并保持旧 `Main` 禁用，关闭默认背包与默认重置按钮，隐藏旧 `Notifications.TipFrame`
+  - 启用 `UIRoot` / `UIFullscreen`，关闭默认背包与默认重置按钮，隐藏旧 `Notifications.TipFrame`
   - 注入 `MusicSystem` 音频适配器到 `uiController`（保持控制器零玩法依赖）
-  - 管理 `TopNav` 窄屏响应式折叠（`<= 1120px` 收起次级入口到 `MoreDrawer`）以及 `Notifications.Box` / `GuidePrompt` 避让定位
+  - 仅负责 `TopNav` 窄屏响应式折叠（`<= 1120px` 将次级入口移入 `MoreDrawer`，宽屏恢复 Studio 原始纯 Scale 布局），不再进行 `ResponsiveScale` 动态缩放或像素 `Size`/`Position` 覆写；顶部通知与底部引导避让关系直接由 Studio 纯 Scale 布局承载，`CoinFlipSystem/ui.lua` 仅负责纯 Scale 的 Roblox 顶栏安全区避让与 `GoalBar` 顶部居中/避让 `TopNav` 的动态水平对齐
   - 触屏端禁用默认 `TouchGui` 与 `PlayerModule` 移动控制
 
 结论：
@@ -931,11 +931,11 @@ FlipACoin
 ### 10.2 当前首发玩法最关键的 UI 在哪里
 
 - `UIRoot.Persistent.TopNav`：顶部右上导航栏（`Collection`、`Rebirth`、`Profile`、`Boosts`、`Settings`；窄屏自动折叠次级入口进 `MoreDrawer`），取代旧 TopbarPlus 单字母入口
-- `UIRoot.Scene.CoinFlipHUD`：入座主玩法 HUD（左上 `Cash` / `Streak`、顶部居中单行 `GoalBar` 与通知互斥、底部居中 `AutoSummaryPill` / `ResultBanner` / `FLIP` 含设备键帽提示 / `Auto`、右下 2×2 带数值说明的 `Value / Combo / Speed / Luck` 升级卡）
+- `UIRoot.Scene.CoinFlipHUD`：入座主玩法 HUD（左上 `Cash` / `Streak`、顶部单行 `GoalBar` 优先居中并与下方通知共存不隐藏、底部居中 `AutoSummaryPill` / `ResultBanner` / `FLIP` 含设备键帽提示 / `Auto`、右下 2×2 带数值说明的 `Value / Combo / Speed / Luck` 升级卡）
 - `UIRoot.Windows.{Collection, Boosts, Rebirth, Profile, Settings}`：统一 `Collection`（合并原 Shop / Inventory，支持分类、拥有筛选、当前装备差值对比、总加成与窄屏 `DetailOverlay`）、独立 `Boosts`（仅付费商品与 GamePass）、`Rebirth`（左侧 HeroCard + 进度条 + Cash/RP 对比 + Resets/Keeps 双卡与右侧 4 项永久树）、`Profile`（总览/成就/称号/每日目标）与 `Settings`
 - `UIRoot.Overlay.{Mask, RippleTemplate, GuidePrompt, UnlockBanner, FirstMultiCoinBanner}`：基础教学仅覆盖首翻与首升，不伪造服务端 v4 里程碑；首次升级后由可忽略的 `GoalBar` 承接重生与双币进度
 
-旧 `StarterGui.Main` 保留在 Studio Place 中并设为禁用，不参与运行时主链路。
+旧 `StarterGui.Main` 回滚快照已从 Studio Place 移除。
 
 ### 10.3 UI 延迟初始化模式
 
@@ -1014,7 +1014,7 @@ FlipACoin
 - `AGENTS.md` / `CLAUDE.md` / `.cursor/rules/`：跨工具规则路由与 CentralRules 同步入口
 - `docs/BOOTSTRAP.md`：新对话启动路由（先读什么、按需展开哪些文档）
 - `docs/FRAMEWORK.md`（v5.4）：SystemMgr 机制、生命周期、远端契约与第 8 节唯一权威编码规范
-- `docs/UI_ARCHITECTURE.md`：UI 分层与 `uiController` 契约（含 Flip A Coin `StarterGui.Main` project-local 说明）
+- `docs/UI_ARCHITECTURE.md`：UI 分层与 `uiController` 契约（含 Flip A Coin 纯 Scale 权威 UI 根基线说明）
 - `docs/PROJECT_LOGIC.md`：项目事实运行地图；判断当前玩法、系统和资源事实时优先看这里
 - `docs/TASK_STATE.md` & `docs/tasks/`：活跃任务索引与契约（含 `TASK_TEMPLATE.md`）
 - `docs/DECISIONS.md`：长期架构与产品边界决策账本

@@ -23,6 +23,7 @@ local LocalPlayer = Players.LocalPlayer
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 local UIRuntime = PlayerGui:WaitForChild("UIRuntime")
 local UIRoot = PlayerGui:WaitForChild("UIRoot")
+local TopNav = UIRoot:WaitForChild("Persistent"):WaitForChild("TopNav")
 local SceneFolder = UIRoot:WaitForChild("Scene")
 local OverlayFolder = UIRoot:WaitForChild("Overlay")
 local uiController = require(UIRuntime:WaitForChild("uiController"))
@@ -344,10 +345,48 @@ local function hideLegacySeatBillboards(seatState)
 	end
 end
 
+local TOP_LEFT_DEFAULT_POS = TopLeft.Position
+local GOAL_BAR_DEFAULT_POS = GoalBar.Position
+
 local function refreshTopSafeClearance()
 	local topInset = GuiService.TopbarInset
-	local minTopPx = math.max(math.floor(topInset.Max.Y) + 10, 56)
-	TopLeft.Position = UDim2.new(0, 12, 0, minTopPx)
+	local rootPos = UIRoot.AbsolutePosition
+	local rootSize = UIRoot.AbsoluteSize
+	local rootWidth = rootSize.X
+	local rootHeight = rootSize.Y
+	if rootWidth <= 0 or rootHeight <= 0 then
+		local camera = Workspace.CurrentCamera
+		local vp = if camera
+				and camera.ViewportSize.X > 0
+				and camera.ViewportSize.Y > 0
+			then camera.ViewportSize
+			else Vector2.new(1280, 720)
+		rootWidth = vp.X
+		rootHeight = vp.Y
+	end
+
+	local minTopScale = if topInset.Max.Y > 0 then (topInset.Max.Y + 6) / rootHeight else TOP_LEFT_DEFAULT_POS.Y.Scale
+	TopLeft.Position =
+		UDim2.fromScale(TOP_LEFT_DEFAULT_POS.X.Scale, math.max(TOP_LEFT_DEFAULT_POS.Y.Scale, minTopScale))
+
+	-- Prefer centering GoalBar at X=0.50 (aligned with Notifications.Box on phones/tablets)
+	-- while clamping cleanly between the Roblox top-left CoreGui inset and TopNav.
+	local navLeftPx = rootPos.X + rootWidth
+	for _, child in ipairs(TopNav:GetChildren()) do
+		if child:IsA("GuiButton") and child.Visible and child.AbsoluteSize.X > 0 then
+			navLeftPx = math.min(navLeftPx, child.AbsolutePosition.X)
+		end
+	end
+	local navLeftScale = (navLeftPx - rootPos.X) / rootWidth
+	local goalHalfScale = if GoalBar.AbsoluteSize.X > 0 then (GoalBar.AbsoluteSize.X * 0.5) / rootWidth else 0.145
+	local leftSafeScale = if topInset.Min.X > rootPos.X then (topInset.Min.X - rootPos.X) / rootWidth else 0.02
+	local gapScale = 0.015
+	local minCenterX = leftSafeScale + goalHalfScale + gapScale
+	local maxCenterX = navLeftScale - goalHalfScale - gapScale
+	local targetCenterX = if minCenterX <= maxCenterX
+		then math.clamp(0.50, minCenterX, maxCenterX)
+		else (minCenterX + maxCenterX) * 0.5
+	GoalBar.Position = UDim2.fromScale(targetCenterX, GOAL_BAR_DEFAULT_POS.Y.Scale)
 end
 
 local function refreshFlipInputHint(canRequestFlip: boolean)
@@ -393,8 +432,7 @@ end
 
 local function updateGoalBarVisibility()
 	local showHud = currentSeatId ~= nil and not uiController.HasOpenWindow()
-	local blockedByNotification = uiController.HasActiveNotification()
-	GoalBar.Visible = showHud and not blockedByNotification and GoalText.Text ~= ""
+	GoalBar.Visible = showHud and GoalText.Text ~= ""
 end
 
 local function formatShortDuration(seconds: number): string
@@ -881,19 +919,17 @@ local function setGuideHighlight(button)
 end
 
 local function setGoalTextLayout(hasActionChip: boolean, hasModeChip: boolean)
-	local rightReserve = 48
-	if hasActionChip and hasModeChip then
-		rightReserve = 176
+	local textWidthScale = 0.86
+	if hasActionChip then
+		textWidthScale = 0.515
 	elseif hasModeChip then
-		rightReserve = 108
-	elseif hasActionChip then
-		rightReserve = 118
+		textWidthScale = 0.70
 	end
-	GoalText.Size = UDim2.new(1, -rightReserve, 0.56, 0)
+	GoalText.Size = UDim2.fromScale(textWidthScale, 0.56)
 	GoalText.TextXAlignment = Enum.TextXAlignment.Left
 end
 
--- Update single-line GoalBar (strictly non-blocking, reflects real authoritative state, yields to Notifications)
+-- Update single-line GoalBar (strictly non-blocking, reflects real authoritative state)
 local function refreshGoalBar()
 	local cash = getDisplayCash()
 	local derived = currentRunSnapshot.derivedStats or {}
@@ -1474,7 +1510,18 @@ function CoinFlipUi.Init()
 	GuidePrompt.Visible = false
 	UnlockBanner.Visible = false
 	FirstMultiCoinBanner.Visible = false
-	refreshTopSafeClearance()
+	local topLayoutRefreshQueued = false
+	local function scheduleTopLayoutRefresh()
+		if topLayoutRefreshQueued then
+			return
+		end
+		topLayoutRefreshQueued = true
+		task.defer(function()
+			topLayoutRefreshQueued = false
+			refreshTopSafeClearance()
+		end)
+	end
+	scheduleTopLayoutRefresh()
 
 	local function bindViewport()
 		if viewportSizeConnection then
@@ -1483,13 +1530,21 @@ function CoinFlipUi.Init()
 		end
 		local camera = Workspace.CurrentCamera
 		if camera then
-			viewportSizeConnection = camera:GetPropertyChangedSignal("ViewportSize"):Connect(refreshTopSafeClearance)
+			viewportSizeConnection = camera:GetPropertyChangedSignal("ViewportSize"):Connect(scheduleTopLayoutRefresh)
 		end
 	end
 	bindViewport()
+	GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(scheduleTopLayoutRefresh)
+	UIRoot:GetPropertyChangedSignal("AbsoluteSize"):Connect(scheduleTopLayoutRefresh)
+	TopNav.ChildAdded:Connect(scheduleTopLayoutRefresh)
+	TopNav.ChildRemoved:Connect(scheduleTopLayoutRefresh)
+	local moreButton = TopNav:FindFirstChild("MoreButton")
+	if moreButton and moreButton:IsA("GuiObject") then
+		moreButton:GetPropertyChangedSignal("Visible"):Connect(scheduleTopLayoutRefresh)
+	end
 	Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
 		bindViewport()
-		refreshTopSafeClearance()
+		scheduleTopLayoutRefresh()
 	end)
 
 	uiController.OnWindowStateChanged(function(hasOpenWindow)
@@ -1505,10 +1560,6 @@ function CoinFlipUi.Init()
 			showUnlockBanner(coinCount)
 		end
 		refreshGuide()
-	end)
-
-	uiController.OnNotificationActiveChanged(function()
-		updateGoalBarVisibility()
 	end)
 
 	ClientData:ObserveKeys({

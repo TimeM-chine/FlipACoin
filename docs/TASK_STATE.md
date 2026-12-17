@@ -6,6 +6,7 @@ Flip A Coin 的任务索引。范围、证据和验收归任务契约。
 
 ## Commit Pending
 
+- [TASK-004 · 移除运行时 UI 缩放与尺寸覆写，全面迁回纯 Scale 布局](tasks/TASK-004.md) · Antigravity · 四档模拟、Play 冒烟、静态检查与独立审查均通过，待 Owner 提交。
 - [TASK-002 · The Luck Update 版本规划与三个 GOAL 草案](tasks/TASK-002.md) · 仅文档，待 Owner 提交，不阻塞 Goal1。
 
 ## The Luck Update · GOAL 入口

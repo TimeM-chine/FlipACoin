@@ -1171,21 +1171,23 @@ local function positionOneLineTip(tipFrame, anchorScreenPos)
 	end
 	local localAnchor = anchorScreenPos - containerPos
 	local tipSize = tipFrame.AbsoluteSize
-	local tipWidth = math.max(tipSize.X, 160)
-	local tipHeight = math.max(tipSize.Y, 30)
-	local margin = 10
+	local tipWidth = math.max(tipSize.X, containerSize.X * 0.16)
+	local tipHeight = math.max(tipSize.Y, containerSize.Y * 0.045)
+	local margin = math.max(containerSize.Y * 0.014, 6)
+	local verticalGap = math.max(containerSize.Y * 0.02, 8)
 
 	local desiredX = localAnchor.X - tipWidth * 0.5
-	local desiredY = localAnchor.Y - tipHeight - 14
+	local desiredY = localAnchor.Y - tipHeight - verticalGap
 	if desiredY < margin then
-		desiredY = localAnchor.Y + 22
+		desiredY = localAnchor.Y + verticalGap * 1.4
 	end
 
 	desiredX = math.clamp(desiredX, margin, math.max(margin, containerSize.X - tipWidth - margin))
 	desiredY = math.clamp(desiredY, margin, math.max(margin, containerSize.Y - tipHeight - margin))
 
 	tipFrame.AnchorPoint = Vector2.new(0, 0)
-	tipFrame.Position = UDim2.fromOffset(math.round(desiredX), math.round(desiredY))
+	tipFrame.Position =
+		UDim2.fromScale(desiredX / math.max(containerSize.X, 1), desiredY / math.max(containerSize.Y, 1))
 end
 
 -- Single pointer/focus-following tooltip clamped inside safe ToolTips bounds.

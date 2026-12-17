@@ -454,8 +454,8 @@ local function populateDetailContainer(container: Frame, item, ownedItems, equip
 		container.CompareBox.DeltaText.Text = "No items match this filter."
 		container.CompareBox.DeltaText.TextColor3 = COLOR_TEXT_MUTED
 		container.ActionButton.AnchorPoint = Vector2.new(0.5, 1)
-		container.ActionButton.Position = UDim2.new(0.5, 0, 1, 0)
-		container.ActionButton.Size = UDim2.new(1, 0, 0, 48)
+		container.ActionButton.Position = UDim2.fromScale(0.5, 1)
+		container.ActionButton.Size = UDim2.fromScale(1, 0.135)
 		if trackButton and trackButton:IsA("TextButton") then
 			trackButton.Visible = false
 		end
@@ -487,13 +487,13 @@ local function populateDetailContainer(container: Frame, item, ownedItems, equip
 		if isOwned then
 			trackButton.Visible = false
 			container.ActionButton.AnchorPoint = Vector2.new(0.5, 1)
-			container.ActionButton.Position = UDim2.new(0.5, 0, 1, 0)
-			container.ActionButton.Size = UDim2.new(1, 0, 0, 48)
+			container.ActionButton.Position = UDim2.fromScale(0.5, 1)
+			container.ActionButton.Size = UDim2.fromScale(1, 0.135)
 		else
 			trackButton.Visible = true
 			container.ActionButton.AnchorPoint = Vector2.new(0, 1)
-			container.ActionButton.Position = UDim2.new(0, 0, 1, 0)
-			container.ActionButton.Size = UDim2.new(0.64, -4, 0, 48)
+			container.ActionButton.Position = UDim2.fromScale(0, 1)
+			container.ActionButton.Size = UDim2.fromScale(0.62, 0.135)
 			local isTracked = getTrackedGoal() == EcoPresets.FormatTrackedGoal(selectedCategory, item.id)
 			if pendingAction ~= nil and pendingAction.key == key and pendingAction.action == "track" then
 				setButtonStyle(trackButton, "...", false, COLOR_DISABLED, COLOR_TEXT_MUTED)
@@ -543,7 +543,7 @@ local function applyCollectionResponsiveMode()
 		narrowOverlayOpen = false
 		CollectionDetailOverlay.Visible = false
 		CollectionDetailPane.Visible = true
-		CollectionItemsPanel.Size = UDim2.new(0.58, -6, 1, 0)
+		CollectionItemsPanel.Size = UDim2.fromScale(0.57, 1)
 	end
 end
 

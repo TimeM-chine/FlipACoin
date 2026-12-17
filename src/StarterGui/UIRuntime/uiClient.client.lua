@@ -25,13 +25,9 @@ local NARROW_NAV_WIDTH = 1120
 local COLLAPSIBLE_NAV_BUTTONS = { "ProfileButton", "BoostsButton", "SettingsButton" }
 local isNarrowNavMode = false
 
--- Keep authoritative roots active and legacy Main disabled
+-- Keep authoritative roots active
 UIRoot.Enabled = true
 UIFullscreen.Enabled = true
-local legacyMain = PlayerGui:FindFirstChild("Main")
-if legacyMain and legacyMain:IsA("ScreenGui") then
-	legacyMain.Enabled = false
-end
 
 local notifications = PlayerGui:FindFirstChild("Notifications")
 if notifications then
@@ -55,117 +51,47 @@ uiController.SetAudioAdapter({
 	end,
 })
 
-local function applyResponsiveScales(viewport: Vector2)
-	local hudScale = math.clamp(math.min(viewport.X / 1280, viewport.Y / 720), 0.56, 1.38)
-	local hud = UIRoot:FindFirstChild("Scene") and UIRoot.Scene:FindFirstChild("CoinFlipHUD")
-	local overlay = UIRoot:FindFirstChild("Overlay")
-	local notifBox = notifications and notifications:FindFirstChild("Box")
-
-	local hudTargets = { TopNav }
-	if hud then
-		for _, childName in ipairs({ "TopLeft", "GoalBar", "BottomCenter", "UpgradePanel" }) do
-			local c = hud:FindFirstChild(childName)
-			if c then
-				table.insert(hudTargets, c)
-			end
-		end
-	end
-	if overlay then
-		for _, childName in ipairs({ "GuidePrompt", "UnlockBanner", "FirstMultiCoinBanner" }) do
-			local c = overlay:FindFirstChild(childName)
-			if c then
-				table.insert(hudTargets, c)
-			end
-		end
-		local guide = overlay:FindFirstChild("GuidePrompt")
-		if guide and guide:IsA("GuiObject") then
-			guide.Position = UDim2.new(0.44, 0, 1, -math.round(162 * hudScale))
-		end
-	end
-	if notifBox and notifBox:IsA("GuiObject") then
-		notifBox.AnchorPoint = Vector2.new(0.5, 0)
-		notifBox.Position = UDim2.new(0.5, 0, 0, 10 + math.round(54 * hudScale))
-		table.insert(hudTargets, notifBox)
-	end
-
-	for _, target in ipairs(hudTargets) do
-		local sc = target:FindFirstChild("ResponsiveScale")
-		if sc and sc:IsA("UIScale") then
-			sc.Scale = hudScale
-		end
-	end
-
-	local windowsFolder = UIRoot:FindFirstChild("Windows")
-	if windowsFolder then
-		for _, win in ipairs(windowsFolder:GetChildren()) do
-			if win:IsA("GuiObject") then
-				local sc = win:FindFirstChild("ResponsiveScale")
-				if sc and sc:IsA("UIScale") then
-					local baseW = math.max(win.Size.X.Offset, 400)
-					local baseH = math.max(win.Size.Y.Offset, 240)
-					local fitW = (viewport.X - 28) / baseW
-					local fitH = (viewport.Y - 64) / baseH
-					sc.Scale = math.clamp(math.min(fitW, fitH, hudScale), 0.52, 1.38)
-				end
-			end
-		end
+local originalNavButtonLayouts = {}
+for _, btnName in ipairs(COLLAPSIBLE_NAV_BUTTONS) do
+	local btn = TopNav:FindFirstChild(btnName) or MoreDrawer:FindFirstChild(btnName)
+	if btn and btn:IsA("GuiObject") then
+		originalNavButtonLayouts[btn] = {
+			size = btn.Size,
+			sizeConstraint = btn.SizeConstraint,
+		}
 	end
 end
 
--- Responsive TopNav layout + dynamic viewport UIScale (crisp 1.38x on 1080p, snug on narrow phones)
+-- Responsive TopNav collapse: toggle secondary entries into MoreDrawer on narrow viewports using pure Scale.
 local function applyTopNavResponsiveLayout()
 	local camera = Workspace.CurrentCamera
 	local viewport = if camera then camera.ViewportSize else Vector2.new(1280, 720)
 	local narrow = viewport.X <= NARROW_NAV_WIDTH
 	isNarrowNavMode = narrow
 
-	applyResponsiveScales(viewport)
-
-	local collectionBtn = TopNav:FindFirstChild("CollectionButton")
-	local rebirthBtn = TopNav:FindFirstChild("RebirthButton")
 	if narrow then
 		MoreButton.Visible = true
-		TopNav.Size = UDim2.new(0, 336, 0, 44)
-		if collectionBtn and collectionBtn:IsA("GuiObject") then
-			collectionBtn.Size = UDim2.new(0, 124, 0, 42)
-		end
-		if rebirthBtn and rebirthBtn:IsA("GuiObject") then
-			rebirthBtn.Size = UDim2.new(0, 106, 0, 42)
-		end
-		MoreButton.Size = UDim2.new(0, 90, 0, 42)
-		local visibleDrawerCount = 0
 		for _, btnName in ipairs(COLLAPSIBLE_NAV_BUTTONS) do
 			local btn = TopNav:FindFirstChild(btnName) or MoreDrawer:FindFirstChild(btnName)
 			if btn and btn:IsA("GuiObject") then
 				btn.Parent = MoreDrawer
-				btn.Size = UDim2.new(1, 0, 0, 38)
+				btn.SizeConstraint = Enum.SizeConstraint.RelativeXY
+				btn.Size = UDim2.fromScale(1, 0.295)
 				btn.Visible = true
-				visibleDrawerCount += 1
 			end
 		end
-		MoreDrawer.Size = UDim2.new(0, 156, 0, 16 + visibleDrawerCount * 44)
 	else
 		MoreButton.Visible = false
 		MoreDrawer.Visible = false
-		local widths = {
-			CollectionButton = 118,
-			RebirthButton = 102,
-			ProfileButton = 90,
-			BoostsButton = 92,
-			SettingsButton = 98,
-		}
-		TopNav.Size = UDim2.new(0, 522, 0, 44)
-		if collectionBtn and collectionBtn:IsA("GuiObject") then
-			collectionBtn.Size = UDim2.new(0, widths.CollectionButton, 0, 42)
-		end
-		if rebirthBtn and rebirthBtn:IsA("GuiObject") then
-			rebirthBtn.Size = UDim2.new(0, widths.RebirthButton, 0, 42)
-		end
 		for _, btnName in ipairs(COLLAPSIBLE_NAV_BUTTONS) do
 			local btn = MoreDrawer:FindFirstChild(btnName) or TopNav:FindFirstChild(btnName)
 			if btn and btn:IsA("GuiObject") then
+				local original = originalNavButtonLayouts[btn]
 				btn.Parent = TopNav
-				btn.Size = UDim2.new(0, widths[btnName] or 96, 0, 42)
+				if original then
+					btn.SizeConstraint = original.sizeConstraint
+					btn.Size = original.size
+				end
 				btn.Visible = true
 			end
 		end

@@ -44,8 +44,8 @@ local function updateToggleVisual(toggleButton: TextButton, enabled: boolean, an
 	if knob and knob:IsA("GuiObject") and stateLbl and stateLbl:IsA("TextLabel") then
 		toggleButton.Text = ""
 		stateLbl.Text = if enabled then "ON" else "OFF"
-		local knobPos = if enabled then UDim2.new(1, -20, 0.5, 0) else UDim2.new(0, 20, 0.5, 0)
-		local lblPos = if enabled then UDim2.new(0, 12, 0.5, 0) else UDim2.new(1, -54, 0.5, 0)
+		local knobPos = if enabled then UDim2.fromScale(0.79, 0.5) else UDim2.fromScale(0.21, 0.5)
+		local lblPos = if enabled then UDim2.fromScale(0.34, 0.5) else UDim2.fromScale(0.66, 0.5)
 		stateLbl.Position = lblPos
 		if animate then
 			TweenService:Create(toggleButton, SWITCH_TWEEN, { BackgroundColor3 = targetColor }):Play()
